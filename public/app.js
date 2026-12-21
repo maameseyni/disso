@@ -1426,14 +1426,21 @@
   function layoutFan() {
     $('#btn-fan-install').hidden = isStandalone();
     const items = [...fan.querySelectorAll('.fan-item')].filter((el) => !el.hidden);
-    fan.classList.toggle('six', items.length === 6);
     items.forEach((el, i) => {
       el.className = el.className.replace(/\s?p\d/g, '') + ' p' + i;
     });
+    // Les actions tombent sous le bouton du compte, en haut à droite.
+    const screen = fan.closest('.screen').getBoundingClientRect();
+    const btn = $('#fan-toggle').getBoundingClientRect();
+    const list = $('#fan-items');
+    list.style.setProperty('--fan-top', Math.round(btn.bottom - screen.top + 14) + 'px');
+    list.style.setProperty('--fan-right', Math.round(screen.right - btn.right) + 'px');
+    list.style.setProperty('--fan-dot-x', Math.round(btn.width / 2) + 'px');
   }
   function setFan(open) {
     if (open) layoutFan();
     fan.classList.toggle('open', open);
+    $('#fan-toggle').classList.toggle('open', open);
     $('#fan-toggle').setAttribute('aria-expanded', String(open));
     $('#fan-toggle').setAttribute('aria-label', open ? 'Fermer le menu' : 'Mon compte et réglages');
     if (open) { const first = fan.querySelector('.fan-item'); if (first) setTimeout(() => first.focus({ preventScroll: true }), 60); }
