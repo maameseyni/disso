@@ -1126,7 +1126,7 @@ h2 { font-size: 26px; }
 .train-dots { display: flex; gap: 6px; margin: 0 0 16px; }
 .train-dots i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); transition: background .25s; }
 .train-dots i.on { background: var(--accent); }
-.train-slides { min-height: 168px; }
+.train-slides { min-height: 112px; }
 .train-slide[hidden] { display: none; }
 .train-slide { animation: train-in .28s ease-out; }
 .train-step { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }

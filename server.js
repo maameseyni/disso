@@ -154,7 +154,8 @@ function normalizeAccountCode(raw) {
 const formatAccountCode = (s) => `DISSO-${s.slice(0, 4)}-${s.slice(4)}`;
 const accountCodeHash = (s) => crypto.createHmac('sha256', SECRET).update('disso-code:' + s).digest('hex');
 // Un nouveau compte peut parler tout de suite, mais n'écoute qu'après ce délai.
-const LISTEN_AFTER_MS = process.env.LISTEN_AFTER_MS !== undefined ? Number(process.env.LISTEN_AFTER_MS) : 24 * 60 * 60 * 1000;
+// Délai avant de pouvoir écouter avec un nouveau compte (0 = tout de suite). Réglable avec LISTEN_AFTER_MS.
+const LISTEN_AFTER_MS = process.env.LISTEN_AFTER_MS !== undefined ? Number(process.env.LISTEN_AFTER_MS) : 0;
 
 const phoneFingerprint = (e164) => crypto.createHmac('sha256', SECRET).update(e164).digest('hex');
 const safeEqual = (a, b) => {
