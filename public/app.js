@@ -205,7 +205,7 @@
         break;
       case 'error':
         if (m.code === 'auth') {
-          // Compte inconnu ou session expirée : on redemande le numéro
+          // Compte inconnu ou session expirée : on revient à l'entrée
           signOut();
         } else if (m.code === 'full') {
           show('home');
@@ -217,6 +217,10 @@
           renderBan();
           show('home');
           toast('Ton compte est suspendu.');
+        } else if (m.code === 'too_new') {
+          show('home');
+          const h = Math.max(1, Math.ceil((m.at - Date.now()) / 3600000));
+          toast(`Pour protéger ceux qui parlent, un nouveau compte peut écouter après 24 h. Encore ${h} h. Tu peux déjà parler.`);
         } else if (m.code === 'banned') {
           S.canListen = false;
           renderBan();
@@ -1187,301 +1191,7 @@
     if (S.stars) send({ t: 'rate', stars: S.stars, judged: $('#judged').checked });
   });
 
-  /* ---------- Compte (numéro de téléphone) ---------- */
-
-  // [code ISO, nom, indicatif, exemple affiché]
-  const COUNTRIES = [
-    ['SN', 'Sénégal', '221', '77 123 45 67'],
-    ['GM', 'Gambie', '220', '301 2345'],
-    ['ML', 'Mali', '223', '65 01 23 45'],
-    ['MR', 'Mauritanie', '222', '22 12 34 56'],
-    ['GN', 'Guinée', '224', '601 12 34 56'],
-    ['GW', 'Guinée-Bissau', '245', '955 012 345'],
-    ['CV', 'Cap-Vert', '238', '991 12 34'],
-    ['CI', "Côte d'Ivoire", '225', '01 23 45 67 89'],
-    ['BF', 'Burkina Faso', '226', '70 12 34 56'],
-    ['NE', 'Niger', '227', '93 12 34 56'],
-    ['TG', 'Togo', '228', '90 11 23 45'],
-    ['BJ', 'Bénin', '229', '01 90 01 12 34'],
-    ['NG', 'Nigeria', '234', '802 123 4567'],
-    ['GH', 'Ghana', '233', '23 123 4567'],
-    ['CM', 'Cameroun', '237', '6 71 23 45 67'],
-    ['GA', 'Gabon', '241', '06 03 12 34'],
-    ['CG', 'Congo', '242', '06 123 4567'],
-    ['CD', 'RD Congo', '243', '991 234 567'],
-    ['MA', 'Maroc', '212', '6 50 12 34 56'],
-    ['DZ', 'Algérie', '213', '5 51 23 45 67'],
-    ['TN', 'Tunisie', '216', '20 123 456'],
-    ['FR', 'France', '33', '6 12 34 56 78'],
-    ['BE', 'Belgique', '32', '470 12 34 56'],
-    ['CH', 'Suisse', '41', '78 123 45 67'],
-    ['ES', 'Espagne', '34', '612 34 56 78'],
-    ['IT', 'Italie', '39', '312 345 6789'],
-    ['PT', 'Portugal', '351', '912 345 678'],
-    ['DE', 'Allemagne', '49', '1512 3456789'],
-    ['GB', 'Royaume-Uni', '44', '7400 123456'],
-    ['US', 'États-Unis', '1', '201 555 0123'],
-    ['CA', 'Canada', '1', '506 234 5678'],
-    ['AE', 'Émirats arabes unis', '971', '50 123 4567'],
-    ['SA', 'Arabie saoudite', '966', '51 234 5678'],
-    ['TR', 'Turquie', '90', '501 234 56 78'],
-    ['CN', 'Chine', '86', '131 2345 6789'],
-    ['LY', 'Libye', '218', '91 234 5678'],
-    ['EG', 'Égypte', '20', '100 123 4567'],
-    ['SD', 'Soudan', '249', '91 123 1234'],
-    ['SS', 'Soudan du Sud', '211', '977 123 456'],
-    ['SL', 'Sierra Leone', '232', '25 123 456'],
-    ['LR', 'Liberia', '231', '77 012 3456'],
-    ['TD', 'Tchad', '235', '63 01 23 45'],
-    ['CF', 'Centrafrique', '236', '70 01 23 45'],
-    ['GQ', 'Guinée équatoriale', '240', '222 123 456'],
-    ['ST', 'Sao Tomé-et-Principe', '239', '981 2345'],
-    ['ET', 'Éthiopie', '251', '91 123 4567'],
-    ['ER', 'Érythrée', '291', '7 123 456'],
-    ['DJ', 'Djibouti', '253', '77 83 10 01'],
-    ['SO', 'Somalie', '252', '7 1123456'],
-    ['KE', 'Kenya', '254', '712 123456'],
-    ['UG', 'Ouganda', '256', '712 345678'],
-    ['RW', 'Rwanda', '250', '720 123 456'],
-    ['BI', 'Burundi', '257', '79 56 12 34'],
-    ['TZ', 'Tanzanie', '255', '621 234 567'],
-    ['AO', 'Angola', '244', '923 123 456'],
-    ['ZM', 'Zambie', '260', '95 5123456'],
-    ['MW', 'Malawi', '265', '991 23 45 67'],
-    ['MZ', 'Mozambique', '258', '82 123 4567'],
-    ['ZW', 'Zimbabwe', '263', '71 212 3456'],
-    ['BW', 'Botswana', '267', '71 123 456'],
-    ['NA', 'Namibie', '264', '81 123 4567'],
-    ['ZA', 'Afrique du Sud', '27', '71 123 4567'],
-    ['LS', 'Lesotho', '266', '5012 3456'],
-    ['SZ', 'Eswatini', '268', '7612 3456'],
-    ['MG', 'Madagascar', '261', '32 12 345 67'],
-    ['KM', 'Comores', '269', '321 23 45'],
-    ['MU', 'Maurice', '230', '5251 2345'],
-    ['SC', 'Seychelles', '248', '2 510 123'],
-    ['NL', 'Pays-Bas', '31', '6 12345678'],
-    ['LU', 'Luxembourg', '352', '628 123 456'],
-    ['QA', 'Qatar', '974', '3312 3456'],
-    ['LB', 'Liban', '961', '71 123 456'],
-    ['IN', 'Inde', '91', '81234 56789'],
-    ['BR', 'Brésil', '55', '11 96123 4567'],
-  ];
-  const AFRICA = new Set(['SN', 'GM', 'ML', 'MR', 'GN', 'GW', 'CV', 'CI', 'BF', 'NE', 'TG', 'BJ', 'NG', 'GH', 'CM', 'GA', 'CG', 'CD',
-    'MA', 'DZ', 'TN', 'LY', 'EG', 'SD', 'SS', 'SL', 'LR', 'TD', 'CF', 'GQ', 'ST', 'ET', 'ER', 'DJ', 'SO', 'KE', 'UG', 'RW', 'BI',
-    'TZ', 'AO', 'ZM', 'MW', 'MZ', 'ZW', 'BW', 'NA', 'ZA', 'LS', 'SZ', 'MG', 'KM', 'MU', 'SC']);
-  const byName = (a, b) => a[1].localeCompare(b[1], 'fr');
-  // Les pays proches et ceux de la diaspora en premier
-  const NEAR = new Set(['SN', 'GM', 'ML', 'MR', 'GN', 'GW']);
-
-  // Drapeaux dessinés en SVG (public/flags.js) : ils s'affichent sur tous les appareils
-  function setFlag(el, iso) {
-    el.innerHTML = window.SuturaFlags.svg(iso);
-  }
-
-  let country = COUNTRIES.find((c) => c[0] === store.get('sutura.country', 'SN')) || COUNTRIES[0];
-  const phoneInput = $('#phone');
-  const phoneField = phoneInput.closest('.phone-field');
-
-  /** Numéro complet (+221771234567) ou null. Mêmes règles que le serveur. */
-  function fullNumber() {
-    const digits = phoneInput.value.replace(/\D/g, '');
-    if (country[2] === '221') return /^7[015678]\d{7}$/.test(digits) ? '+221' + digits : null;
-    const national = digits.replace(/^0+/, ''); // 06 12… en France devient 6 12…
-    const e164 = '+' + country[2] + national;
-    return national.length >= 6 && e164.length <= 16 ? e164 : null;
-  }
-
-  // Sénégal : 77 123 45 67 pendant la saisie
-  function formatLocal(digits) {
-    const d = digits.slice(0, 9);
-    return [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(' ');
-  }
-
-  function applyCountry(c, focus) {
-    country = c;
-    store.set('sutura.country', c[0]);
-    setFlag($('#cc-flag'), c[0]);
-    $('#cc-label').textContent = '+' + c[2];
-    $('#cc-btn').setAttribute('aria-label', `Indicatif du pays : ${c[1]}, +${c[2]}`);
-    phoneInput.placeholder = c[3];
-    phoneInput.maxLength = c[2] === '221' ? 12 : 20;
-    onPhoneInput();
-    if (focus) phoneInput.focus();
-  }
-
-  function onPhoneInput() {
-    let raw = phoneInput.value;
-    // Numéro collé avec son indicatif (+33…, 0033…) : on choisit le pays tout seul
-    const m = raw.replace(/[\s.\-()]/g, '').match(/^(?:\+|00)(\d+)/);
-    if (m) {
-      const hit = COUNTRIES.filter((c) => m[1].startsWith(c[2])).sort((a, b) => b[2].length - a[2].length)[0];
-      if (hit) {
-        phoneInput.value = m[1].slice(hit[2].length);
-        if (hit !== country) return applyCountry(hit);
-        raw = phoneInput.value;
-      }
-    }
-    if (country[2] === '221') {
-      const atEnd = phoneInput.selectionStart === raw.length;
-      const f = formatLocal(raw.replace(/\D/g, ''));
-      if (f !== raw) {
-        phoneInput.value = f;
-        if (atEnd) phoneInput.setSelectionRange(f.length, f.length);
-      }
-    } else if (/[^\d\s]/.test(raw)) {
-      phoneInput.value = raw.replace(/[^\d\s]/g, '');
-    }
-    phoneField.classList.remove('bad');
-    $('#phone-msg').textContent = '';
-    $('#btn-phone').disabled = !fullNumber();
-  }
-  phoneInput.addEventListener('input', onPhoneInput);
-
-  /* --- Feuille des pays --- */
-
-  const sheet = $('#cc-sheet');
-
-  function renderCountries() {
-    const q = $('#cc-search').value.trim().toLocaleLowerCase('fr')
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^\+/, '');
-    const list = $('#cc-list');
-    list.textContent = '';
-    const match = (c) => !q || c[1].toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q) || c[2].startsWith(q);
-    const groups = q
-      ? [['', COUNTRIES.filter(match).sort(byName)]]
-      : [
-        ['Les plus proches', COUNTRIES.filter((c) => NEAR.has(c[0]))],
-        ['Afrique', COUNTRIES.filter((c) => AFRICA.has(c[0]) && !NEAR.has(c[0])).sort(byName)],
-        ['Reste du monde', COUNTRIES.filter((c) => !AFRICA.has(c[0])).sort(byName)],
-      ];
-    let count = 0;
-    for (const [title, items] of groups) {
-      if (!items.length) continue;
-      if (title) {
-        const g = document.createElement('li');
-        g.className = 'cc-group';
-        g.setAttribute('role', 'presentation');
-        g.textContent = title;
-        list.appendChild(g);
-      }
-      for (const c of items) {
-        count += 1;
-        const li = document.createElement('li');
-        li.setAttribute('role', 'presentation');
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'cc-item';
-        b.setAttribute('role', 'option');
-        b.setAttribute('aria-selected', String(c === country));
-        b.innerHTML = '<span class="flag"></span><span class="name"></span><span class="dial"></span><svg class="tick" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 9.5 7.5 13 14 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        setFlag(b.querySelector('.flag'), c[0]);
-        b.querySelector('.name').textContent = c[1];
-        b.querySelector('.dial').textContent = '+' + c[2];
-        b.addEventListener('click', () => {
-          closeSheet();
-          applyCountry(c, true);
-        });
-        li.appendChild(b);
-        list.appendChild(li);
-      }
-    }
-    if (!count) {
-      const e = document.createElement('li');
-      e.className = 'cc-empty';
-      e.textContent = 'Aucun pays trouvé.';
-      list.appendChild(e);
-    }
-  }
-
-  function openSheet() {
-    $('#cc-search').value = '';
-    renderCountries();
-    sheet.hidden = false;
-    sheet.classList.remove('closing');
-    $('#cc-btn').setAttribute('aria-expanded', 'true');
-    const sel = sheet.querySelector('[aria-selected="true"]');
-    if (sel) sel.scrollIntoView({ block: 'center' });
-    // Sur ordinateur on peut taper tout de suite ; sur téléphone le clavier cacherait la liste
-    if (window.matchMedia('(pointer: fine)').matches) $('#cc-search').focus();
-  }
-
-  function closeSheet() {
-    if (sheet.hidden || sheet.classList.contains('closing')) return;
-    $('#cc-btn').setAttribute('aria-expanded', 'false');
-    sheet.classList.add('closing');
-    const done = () => {
-      sheet.hidden = true;
-      sheet.classList.remove('closing');
-    };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) done();
-    else setTimeout(done, 220);
-  }
-
-  $('#cc-btn').addEventListener('click', openSheet);
-  $('#cc-search').addEventListener('input', renderCountries);
-  $('#cc-search').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const first = sheet.querySelector('.cc-item');
-      if (first) first.click();
-    }
-  });
-  sheet.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', () => {
-    closeSheet();
-    $('#cc-btn').focus();
-  }));
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !sheet.hidden) {
-      closeSheet();
-      $('#cc-btn').focus();
-    }
-  });
-
-  $('#phone-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const phone = fullNumber();
-    if (!phone) {
-      phoneField.classList.add('bad');
-      $('#phone-msg').textContent = country[2] === '221'
-        ? 'Vérifie ton numéro : 9 chiffres, par exemple 77 123 45 67.'
-        : 'Vérifie ton numéro.';
-      return;
-    }
-    const btn = $('#btn-phone');
-    btn.disabled = true;
-    btn.textContent = 'Envoi du code…';
-    try {
-      const data = await postJson('/api/otp/start', { phone });
-      if (data.token) {
-        // Mode sans code (temporaire) : le compte est ouvert directement
-        S.token = data.token;
-        store.set('sutura.token', S.token);
-        phoneInput.value = '';
-        goHome();
-        return;
-      }
-      S.challengeId = data.challengeId;
-      const digits = phoneInput.value.replace(/\D/g, '');
-      $('#code-phone').textContent = $('#cc-label').textContent + ' ' + (phoneInput.value.trim() || digits);
-      // Écran du code tout neuf à chaque fois
-      $('#code').value = '';
-      $('#code-msg').textContent = '';
-      $('#code-boxes').classList.remove('bad');
-      $('#btn-code').disabled = true;
-      renderCodeBoxes();
-      $('#code').value = '';
-      $('#code-msg').textContent = '';
-      $('#btn-code').disabled = true;
-      show('code');
-      $('#code').focus();
-    } catch (err) {
-      phoneField.classList.add('bad');
-      $('#phone-msg').textContent = navigator.onLine === false ? 'Pas de connexion internet.' : err.message;
-      btn.disabled = !fullNumber();
-    } finally {
-      btn.textContent = 'Continuer';
-    }
-  });
+  /* ---------- Compte : un code Disso, sans numéro ---------- */
 
   async function postJson(url, body) {
     const r = await fetch(url, {
@@ -1493,67 +1203,110 @@
     if (!r.ok) throw new Error(data.error || 'Impossible de continuer pour le moment.');
     return data;
   }
+  const netError = (err) => (navigator.onLine === false ? 'Pas de connexion internet.' : err.message);
 
-  const CODE_LEN = 5;
-  function renderCodeBoxes() {
-    const v = $('#code').value;
-    document.querySelectorAll('#code-boxes .code-box').forEach((b, i) => {
-      b.textContent = v[i] || '';
-      b.classList.toggle('filled', i < v.length);
-      b.classList.toggle('active', i === Math.min(v.length, CODE_LEN - 1));
-    });
+  function saveAccount(data) {
+    S.token = data.token;
+    store.set('sutura.token', S.token);
+    if (data.code) store.set('disso.code', data.code);
   }
-  $('#code').addEventListener('focus', () => $('#code-boxes').classList.add('focus'));
-  $('#code').addEventListener('blur', () => $('#code-boxes').classList.remove('focus'));
-  $('#code').addEventListener('input', () => {
-    $('#code').value = $('#code').value.replace(/\D/g, '').slice(0, CODE_LEN);
-    $('#code-msg').textContent = '';
-    $('#code-boxes').classList.remove('bad');
-    renderCodeBoxes();
-    $('#btn-code').disabled = $('#code').value.length !== CODE_LEN;
-    // Code complet : on valide tout seul
-    if ($('#code').value.length === CODE_LEN) $('#code-form').requestSubmit();
-  });
-  $('#btn-code-edit').addEventListener('click', () => {
-    show('phone');
-    onPhoneInput();
-  });
-  $('#code-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const code = $('#code').value;
-    if (code.length !== CODE_LEN || !S.challengeId) return;
-    const btn = $('#btn-code');
+
+  /** Écran du code : juste après la création, ou depuis « Mon code ». */
+  function showMyCode(fresh) {
+    const code = store.get('disso.code', '');
+    $('#mycode-title').textContent = fresh ? 'Voici ton code.' : 'Ton code';
+    $('#mycode').textContent = code || 'Pas encore de code';
+    $('#btn-copy').hidden = !code;
+    $('#mycode-lead').textContent = code
+      ? 'Il remplace le numéro et le mot de passe. Avec lui, tu retrouves ton compte sur un autre téléphone. Garde-le pour toi.'
+      : "Ton compte a été créé avant les codes. Crée ton code pour pouvoir le retrouver sur un autre téléphone.";
+    $('#mycode-hint').hidden = !fresh;
+    $('#btn-rotate').textContent = code ? 'Changer de code' : 'Créer mon code';
+    $('#btn-mycode-done').textContent = fresh ? "C'est noté" : 'Retour';
+    show('code');
+  }
+
+  $('#btn-create').addEventListener('click', async () => {
+    const btn = $('#btn-create');
     btn.disabled = true;
-    btn.textContent = 'Vérification…';
+    btn.textContent = 'Création…';
     try {
-      const data = await postJson('/api/otp/verify', { challengeId: S.challengeId, code });
-      if (!data.token) throw new Error('Impossible de continuer pour le moment.');
-      S.token = data.token;
-      S.challengeId = '';
-      store.set('sutura.token', S.token);
-      phoneInput.value = '';
-      $('#code').value = '';
-      renderCodeBoxes();
-      goHome();
+      saveAccount(await postJson('/api/account/create', {}));
+      showMyCode(true);
     } catch (err) {
-      $('#code-msg').textContent = navigator.onLine === false ? 'Pas de connexion internet.' : err.message;
-      $('#code-boxes').classList.add('bad');
-      $('#code').value = '';
-      renderCodeBoxes();
-      $('#code').focus();
-      btn.disabled = true;
+      toast(netError(err));
     } finally {
-      btn.textContent = 'Continuer';
+      btn.disabled = false;
+      btn.textContent = 'Créer mon compte';
     }
   });
 
-  applyCountry(country);
+  $('#btn-have-code').addEventListener('click', () => {
+    const row = $('#recover-row');
+    row.hidden = !row.hidden;
+    $('#btn-have-code').setAttribute('aria-expanded', String(!row.hidden));
+    if (!row.hidden) $('#recover-code').focus();
+  });
+  $('#recover-code').addEventListener('input', () => {
+    $('#recover-msg').textContent = '';
+    $('#recover-row').classList.remove('bad');
+  });
+  $('#recover-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = $('#recover-code').value.trim();
+    if (!code) return;
+    const btn = $('#btn-recover');
+    btn.disabled = true;
+    try {
+      saveAccount(await postJson('/api/account/recover', { code }));
+      $('#recover-code').value = '';
+      goHome();
+      toast('Content de te revoir.');
+    } catch (err) {
+      $('#recover-row').classList.add('bad');
+      $('#recover-msg').textContent = netError(err);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
-  /** Accueil si on a un compte, sinon l'écran du numéro. */
+  $('#btn-mycode').addEventListener('click', () => showMyCode(false));
+  $('#btn-mycode-done').addEventListener('click', () => goHome());
+  $('#btn-copy').addEventListener('click', async () => {
+    const code = store.get('disso.code', '');
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      toast('Code copié.');
+    } catch {
+      toast('Copie impossible : note-le à la main.');
+    }
+  });
+  $('#btn-rotate').addEventListener('click', async () => {
+    const had = !!store.get('disso.code', '');
+    if (had) {
+      const yes = await ask({
+        title: 'Changer de code ?',
+        text: "L'ancien code ne marchera plus. Pense à noter le nouveau.",
+        ok: 'Changer de code',
+        cancel: 'Annuler',
+      });
+      if (!yes) return;
+    }
+    try {
+      const data = await postJson('/api/account/rotate', { token: S.token });
+      store.set('disso.code', data.code);
+      showMyCode(!had);
+      toast(had ? 'Nouveau code créé. L\'ancien ne marche plus.' : 'Ton code est créé.');
+    } catch (err) {
+      toast(netError(err));
+    }
+  });
+
+  /** Accueil si on a un compte, sinon l'entrée. */
   function goHome() {
     if (!S.token) {
       show('phone');
-      onPhoneInput();
       return;
     }
     show('home');
@@ -1563,12 +1316,18 @@
     }
   }
 
+  function forgetAccount() {
+    S.token = '';
+    try {
+      localStorage.removeItem('sutura.token');
+      localStorage.removeItem('disso.code');
+    } catch { /* rien */ }
+  }
+
   async function signOut() {
     const token = S.token;
     S.leaving = true;
-    S.token = '';
-    S.challengeId = '';
-    try { localStorage.removeItem('sutura.token'); } catch { /* rien */ }
+    forgetAccount();
     if (token) {
       try { await postJson('/api/logout', { token }); } catch { /* on sort quand même */ }
     }
@@ -1578,14 +1337,24 @@
     S.leaving = false;
     setOnline(true);
     show('phone');
-    onPhoneInput();
   }
 
-  $('#btn-logout').addEventListener('click', () => signOut());
+  $('#btn-logout').addEventListener('click', async () => {
+    const code = store.get('disso.code', '');
+    const yes = await ask({
+      title: 'Se déconnecter ?',
+      text: code
+        ? `Pour revenir, il te faudra ton code : ${code}. Note-le avant de partir.`
+        : "Ton compte n'a pas encore de code : sans lui, tu ne pourras pas le retrouver. Crée-le d'abord dans « Mon code ».",
+      ok: 'Se déconnecter',
+      cancel: 'Annuler',
+    });
+    if (yes) signOut();
+  });
   $('#btn-delete').addEventListener('click', async () => {
     const yes = await ask({
       title: 'Supprimer ton compte ?',
-      text: 'Ta connexion et tes notes d\'écoute seront effacées. Les discussions ne sont déjà pas gardées.',
+      text: 'Ton code, ta connexion et tes notes d\'écoute seront effacés. Les discussions ne sont déjà pas gardées.',
       ok: 'Supprimer mon compte',
       cancel: 'Annuler',
     });
@@ -1598,14 +1367,12 @@
       toast(err.message);
       return;
     }
-    S.token = '';
-    try { localStorage.removeItem('sutura.token'); } catch { /* rien */ }
+    forgetAccount();
     const ws = S.ws;
     S.ws = null;
     if (ws) ws.close();
     S.leaving = false;
     show('phone');
-    onPhoneInput();
     toast('Compte supprimé.');
   });
 

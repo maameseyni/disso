@@ -97,49 +97,44 @@
     <!-- Numéro de téléphone : pour avoir un compte -->
     <section class="screen phone-screen" data-screen="phone" hidden>
       <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
-      <form class="phone-form" id="phone-form" novalidate>
+      <form class="phone-form" id="recover-form" novalidate>
         <div class="stack grow center-v">
-        <h1>Ton numéro, pour commencer.</h1>
-        <p class="lead">On t'envoie un code par SMS pour vérifier que c'est bien le tien. Il est gardé chiffré, et personne en face ne le voit.</p>
-        <div class="phone-field">
-          <button class="cc-btn" id="cc-btn" type="button" aria-haspopup="dialog" aria-label="Indicatif du pays : Sénégal, +221">
-            <span class="flag" id="cc-flag" aria-hidden="true"></span>
-            <span class="cc" id="cc-label">+221</span>
-            <svg class="cc-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="77 123 45 67" maxlength="20" aria-label="Numéro de téléphone" required>
+          <h1>Ton compte, sans numéro.</h1>
+          <p class="lead">Pas de numéro, pas de nom. Disso te donne un code secret : c'est la seule chose qui te relie à ton compte.</p>
+          <ul class="assure">
+            <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 16 16 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Personne ne sait qui tu es, même nous</li>
+            <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 9V7a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Aucun numéro demandé</li>
+            <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 16 5v4.6c0 3.6-2.5 6.3-6 7.6-3.5-1.3-6-4-6-7.6V5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m7.2 10 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Tes messages ne sont pas gardés</li>
+          </ul>
+          <div class="recover">
+            <button class="have-code" id="btn-have-code" type="button" aria-expanded="false" aria-controls="recover-row">J'ai déjà un code<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div class="recover-row" id="recover-row" hidden>
+              <input class="code-field" id="recover-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DISSO-XXXX-XXXX" maxlength="20" aria-label="Ton code Disso">
+              <button class="recover-go" id="btn-recover" type="submit" aria-label="Retrouver mon compte"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
+            <p class="field-msg" id="recover-msg" role="alert"></p>
+          </div>
         </div>
-        <p class="field-msg" id="phone-msg" role="alert"></p>
-        <ul class="assure">
-          <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 9V7a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Ton numéro reste secret</li>
-          <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 16 16 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Personne ne sait qui tu es</li>
-          <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 16 5v4.6c0 3.6-2.5 6.3-6 7.6-3.5-1.3-6-4-6-7.6V5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m7.2 10 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Tes messages ne sont pas gardés</li>
-        </ul>
-        </div>
-        <button class="btn block" id="btn-phone" type="submit" disabled>Continuer</button>
+        <button class="btn block" id="btn-create" type="button">Créer mon compte</button>
       </form>
     </section>
-
-    <!-- Code SMS -->
     <section class="screen phone-screen" data-screen="code" hidden>
       <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
-      <form class="phone-form" id="code-form" novalidate>
+      <div class="phone-form">
         <div class="stack grow center-v">
-          <h1>Le code reçu par SMS.</h1>
-          <p class="lead">Envoyé au</p>
-          <p class="code-to"><b id="code-phone"></b><button class="text-btn" id="btn-code-edit" type="button">Modifier</button></p>
-          <div class="code-boxes" id="code-boxes">
-            <input class="code-input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="5" pattern="[0-9]*" aria-label="Code à 5 chiffres" required>
-            <span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span>
+          <h1 id="mycode-title">Voici ton code.</h1>
+          <p class="lead" id="mycode-lead">Il remplace le numéro et le mot de passe. Avec lui, tu retrouves ton compte sur un autre téléphone. Garde-le pour toi.</p>
+          <div class="mycode">
+            <span class="mycode-value" id="mycode">DISSO-····-····</span>
+            <button class="copy-btn" id="btn-copy" type="button" aria-label="Copier le code" title="Copier"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M13 4.6V4.4A1.9 1.9 0 0 0 11.1 2.5H4.4A1.9 1.9 0 0 0 2.5 4.4v6.7A1.9 1.9 0 0 0 4.4 13h.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
           </div>
-          <p class="code-hint">Valable 5 minutes.</p>
-          <p class="field-msg" id="code-msg" role="alert"></p>
+          <p class="code-hint" id="mycode-hint">Tu le retrouves à tout moment dans « Mon code », en bas de l'accueil.</p>
+          <button class="text-btn mycode-rotate" id="btn-rotate" type="button">Changer de code</button>
         </div>
-        <button class="btn block" id="btn-code" type="submit" disabled>Continuer</button>
-      </form>
+        <button class="btn block" id="btn-mycode-done" type="button">C'est noté</button>
+      </div>
     </section>
 
-    <!-- Accueil -->
     <section class="screen home-screen" data-screen="home" hidden>
       <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
       <div class="stack grow center-v">
@@ -165,6 +160,7 @@
       </div>
       <p class="note center">On ne juge pas. On ne demande pas qui tu es.</p>
       <p class="home-links">
+        <button class="text-btn" id="btn-mycode" type="button">Mon code</button>
         <button class="text-btn" id="btn-logout" type="button">Se déconnecter</button>
         <button class="text-btn" id="btn-delete" type="button">Supprimer mon compte</button>
         <a class="fine-link" href="/confidentialite.html">Confidentialité</a>
@@ -352,23 +348,6 @@
           <button class="btn ghost block" id="ask-cancel" type="button" data-cancel></button>
         </div>
         <p class="ask-note" id="ask-note" hidden>En continuant, tu acceptes les deux règles. <a class="fine-link" href="/confidentialite.html">Confidentialité</a></p>
-      </div>
-    </div>
-
-    <!-- Choix de l'indicatif -->
-    <div class="sheet-wrap" id="cc-sheet" hidden>
-      <div class="sheet-backdrop" data-close></div>
-      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cc-title">
-        <span class="sheet-handle" aria-hidden="true"></span>
-        <div class="sheet-head">
-          <h2 id="cc-title">Ton pays</h2>
-          <button class="sheet-close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-        </div>
-        <label class="sheet-search">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13.5 13.5 3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <input id="cc-search" type="search" placeholder="Chercher un pays ou un indicatif" autocomplete="off" aria-label="Chercher un pays">
-        </label>
-        <ul class="cc-list" id="cc-list" role="listbox" aria-label="Pays"></ul>
       </div>
     </div>
 

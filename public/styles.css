@@ -1032,3 +1032,46 @@ h2 { font-size: 26px; }
   color: var(--text); background: var(--bg); border: 1px solid var(--line); cursor: pointer; transition: border-color .15s, background .15s;
 }
 .report-opt:hover, .report-opt:focus-visible { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--bg)); outline: none; }
+
+/* ---------- Compte : code Disso ---------- */
+.recover { display: grid; gap: 12px; margin-top: 18px; }
+.have-code {
+  justify-self: start; display: inline-flex; align-items: center; gap: 7px; padding: 2px 0;
+  font: 600 14.5px/1.2 var(--sans); color: var(--muted); background: none; border: 0; cursor: pointer; text-decoration: none;
+}
+.have-code svg { width: 12px; height: 12px; transition: transform .2s; }
+.have-code[aria-expanded="true"] { color: var(--text); }
+.have-code[aria-expanded="true"] svg { transform: rotate(180deg); }
+.have-code:hover, .have-code:focus-visible { color: var(--text); }
+.recover-row {
+  display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 6px 0 16px;
+  border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
+  transition: border-color .15s, box-shadow .15s;
+}
+.recover-row[hidden] { display: none; }
+.recover-row:focus-within { border-color: var(--focus); box-shadow: 0 0 0 4px var(--focus-ring); }
+.recover-row.bad { border-color: var(--danger); }
+.code-field {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none;
+  font: 600 15.5px/1 var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--text);
+}
+.code-field::placeholder { color: var(--muted); opacity: .55; font-weight: 500; }
+.recover-go {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px;
+  color: var(--accent-ink); background: var(--accent); border: 0; cursor: pointer; transition: transform .15s, opacity .15s;
+}
+.recover-go svg { width: 17px; height: 17px; }
+.recover-go:active { transform: scale(.95); }
+.recover-go:disabled { opacity: .5; }
+.mycode {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: 56px; padding: 0 10px 0 18px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--primary-line);
+}
+.mycode-value { flex: 1; min-width: 0; white-space: nowrap; font: 700 clamp(16px, 4.8vw, 20px)/1.2 var(--sans); letter-spacing: .03em; color: var(--accent-soft); font-variant-numeric: tabular-nums; }
+.copy-btn { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--text); background: transparent; border: 1px solid var(--line); cursor: pointer; transition: border-color .15s, color .15s; }
+.copy-btn svg { width: 17px; height: 17px; }
+.copy-btn:hover, .copy-btn:focus-visible { border-color: var(--primary-line); color: var(--accent-soft); }
+.copy-btn[hidden] { display: none; }
+.mycode-rotate { align-self: flex-start; justify-self: start; padding: 4px 0; font: 600 14.5px/1.2 var(--sans); color: var(--muted); text-decoration: none; }
+.mycode-rotate:hover, .mycode-rotate:focus-visible { color: var(--text); }

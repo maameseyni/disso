@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Disso.
- * Sert la PWA et l'administration, vérifie le numéro par SMS, met en relation
+ * Sert la PWA et l'administration, crée les comptes avec un code Disso, met en relation
  * « parler » et « écouter », relaie messages et vocaux sans les enregistrer.
  * Comptes, sessions, notes, statistiques et pseudos : Supabase.
  * Les discussions restent en mémoire et disparaissent avec elles.
@@ -137,6 +137,25 @@ function loadAdminPassword() {
 
 const ADMIN_PASSWORD = loadAdminPassword();
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+// Code de compte : DISSO-XXXX-XXXX, 8 caractères sans 0/O, 1/I/L pour éviter les confusions.
+// On ne garde que son empreinte : la base seule ne permet pas de le retrouver.
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+function newAccountCode() {
+  let s = '';
+  for (let i = 0; i < 8; i++) s += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
+  return s;
+}
+function normalizeAccountCode(raw) {
+  let s = String(raw || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (s.startsWith('DISSO')) s = s.slice(5);
+  if (s.length !== 8 || [...s].some((ch) => !CODE_ALPHABET.includes(ch))) return null;
+  return s;
+}
+const formatAccountCode = (s) => `DISSO-${s.slice(0, 4)}-${s.slice(4)}`;
+const accountCodeHash = (s) => crypto.createHmac('sha256', SECRET).update('disso-code:' + s).digest('hex');
+// Un nouveau compte peut parler tout de suite, mais n'écoute qu'après ce délai.
+const LISTEN_AFTER_MS = process.env.LISTEN_AFTER_MS !== undefined ? Number(process.env.LISTEN_AFTER_MS) : 24 * 60 * 60 * 1000;
+
 const phoneFingerprint = (e164) => crypto.createHmac('sha256', SECRET).update(e164).digest('hex');
 const safeEqual = (a, b) => {
   const x = Buffer.from(sha256(String(a)));
@@ -280,8 +299,8 @@ function limiter(max, windowMs) {
     return h.n <= max;
   };
 }
-const otpStartLimit = limiter(10, 10 * 60 * 1000);
-const otpVerifyLimit = limiter(20, 10 * 60 * 1000);
+const createLimit = limiter(6, 60 * 60 * 1000);
+const recoverLimit = limiter(10, 10 * 60 * 1000);
 const adminLimit = limiter(8, 10 * 60 * 1000);
 
 function ipOf(req) {
@@ -292,73 +311,46 @@ function ipOf(req) {
   return req.socket.remoteAddress || '?';
 }
 
-async function apiOtpStart(req, res) {
-  if (!otpStartLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
-  const body = await readBody(req);
-  const phone = normalizePhone(body && body.phone);
-  if (!phone) return json(res, 400, { error: 'Ce numéro ne semble pas valide.' });
-  const fp = phoneFingerprint(phone);
-  const phoneEnc = encryptPhone(phone);
-  if ((await db.otpCount(fp, Date.now() - 60 * 60 * 1000)) >= OTP_HOUR_MAX) {
-    return json(res, 429, { error: 'Trop de codes pour ce numéro. Réessaie dans une heure.' });
+async function uniqueAccountCode() {
+  for (let i = 0; i < 6; i++) {
+    const code = newAccountCode();
+    if (!(await db.userExists(accountCodeHash(code)))) return code;
   }
-  const known = await db.userExists(fp);
-  if (!known) count('otpStarted');
-  // Temporaire, en attendant l'API SMS : le numéro suffit, sans code
-  if (process.env.SMS_PROVIDER === 'none') {
-    const token = crypto.randomBytes(32).toString('base64url');
-    const created = await db.createSession(sha256(token), fp, Date.now() + db.sessionMs, phoneEnc);
-    if (created.isNew) {
-      count('otpVerified');
-      count('newUsers');
-    } else count('logins');
-    return json(res, 200, { token, isNew: created.isNew });
-  }
-  // En local, sans vrai SMS, le code est toujours 12345. Jamais en production.
-  const devCode = (process.env.SMS_PROVIDER || 'console') === 'console' && process.env.NODE_ENV !== 'production';
-  const code = devCode ? '12345' : String(crypto.randomInt(0, 100_000)).padStart(5, '0');
-  const id = crypto.randomUUID();
-  const codeHash = crypto.createHmac('sha256', SECRET).update(id + ':' + code).digest('hex');
-  await db.createOtp({
-    id,
-    phoneHash: fp,
-    phoneEnc,
-    codeHash,
-    expiresAt: Date.now() + OTP_TTL_MS,
-    createdAt: Date.now(),
-  });
-  try {
-    await sendSms(phone, codeMessage(code));
-  } catch (e) {
-    await db.deleteOtp(id).catch(() => {});
-    console.error('sms', e.message);
-    return json(res, 502, { error: 'Impossible d\'envoyer le code pour le moment.' });
-  }
-  json(res, 200, { challengeId: id });
+  throw new Error('Code introuvable');
 }
 
-async function apiOtpVerify(req, res) {
-  if (process.env.SMS_PROVIDER === 'none') return json(res, 404, { error: 'Introuvable.' });
-  if (!otpVerifyLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
-  const body = await readBody(req);
-  const id = body && typeof body.challengeId === 'string' ? body.challengeId : '';
-  const code = body && typeof body.code === 'string' ? body.code.trim() : '';
-  const bad = () => json(res, 401, { error: 'Code incorrect ou expiré.' });
-  if (!UUID.test(id) || !/^\d{5}$/.test(code)) return bad();
-  const row = await db.readOtp(id);
-  if (!row || row.consumedAt || row.expiresAt < Date.now()) return bad();
-  const codeHash = crypto.createHmac('sha256', SECRET).update(id + ':' + code).digest('hex');
-  if (!safeEqual(codeHash, row.codeHash)) {
-    await db.addOtpAttempt(id);
-    return bad();
-  }
-  await db.consumeOtp(id);
+async function apiAccountCreate(req, res) {
+  if (!createLimit(ipOf(req))) return json(res, 429, { error: 'Trop de comptes créés depuis cette connexion. Réessaie plus tard.' });
+  const code = await uniqueAccountCode();
   const token = crypto.randomBytes(32).toString('base64url');
-  const created = await db.createSession(sha256(token), row.phoneHash, Date.now() + db.sessionMs, row.phoneEnc);
-  if (created.isNew) count('otpVerified');
-  else count('logins');
-  if (created.isNew) count('newUsers');
-  json(res, 200, { token, isNew: created.isNew });
+  await db.createSession(sha256(token), accountCodeHash(code), Date.now() + db.sessionMs, null);
+  count('newUsers');
+  json(res, 200, { token, code: formatAccountCode(code) });
+}
+
+async function apiAccountRecover(req, res) {
+  if (!recoverLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
+  const body = await readBody(req);
+  const code = normalizeAccountCode(body && body.code);
+  const bad = () => json(res, 401, { error: 'Ce code ne correspond à aucun compte.' });
+  if (!code) return bad();
+  const hash = accountCodeHash(code);
+  if (!(await db.userExists(hash))) return bad();
+  const token = crypto.randomBytes(32).toString('base64url');
+  await db.createSession(sha256(token), hash, Date.now() + db.sessionMs, null);
+  count('logins');
+  json(res, 200, { token, code: formatAccountCode(code) });
+}
+
+/** Nouveau code : l'ancien ne marche plus. Sert aussi aux comptes créés avant les codes. */
+async function apiAccountRotate(req, res) {
+  const body = await readBody(req);
+  const token = body && typeof body.token === 'string' ? body.token : '';
+  const userId = token ? await db.userFromTokenHash(sha256(token)) : null;
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  const code = await uniqueAccountCode();
+  await db.setUserHash(userId, accountCodeHash(code));
+  json(res, 200, { code: formatAccountCode(code) });
 }
 
 async function apiLogout(req, res) {
@@ -395,8 +387,7 @@ function maskPhone(phone) {
 }
 async function accountLabel(id) {
   const u = (await db.listUsers()).find((x) => x.id === id);
-  const phone = u ? decryptPhone(u.phoneEnc) : null;
-  return phone ? `${maskPhone(phone)} (${id.slice(0, 8)})` : `Compte ${id.slice(0, 8)}`;
+  return `Compte ${id.slice(0, 8)}`;
 }
 function logAdmin(req, action, target, detail) {
   db.addAdminLog({ action, target: target || '', detail: detail ? String(detail).slice(0, 300) : '', origin: deviceOf(req) })
@@ -635,7 +626,7 @@ async function chatStats(p) {
   };
 }
 
-/** Parcours : numéro saisi, code validé, compte créé, première discussion, retour. */
+/** Parcours : compte créé, première discussion, retour. */
 async function funnelStats(p, snap) {
   // Les compteurs du jour sont par journée : la période en jours calendaires, aujourd'hui compris,
   // et la période d'avant juste derrière, sans jour en commun.
@@ -723,7 +714,7 @@ async function accountStats() {
   }
   return {
     total: users.length,
-    withPhone: users.filter((u) => u.phoneEnc).length,
+
     new7: users.filter((u) => u.created >= since(7)).length,
     new30: users.filter((u) => u.created >= since(30)).length,
     active1: users.filter((u) => u.lastSeen && u.lastSeen >= since(1)).length,
@@ -761,7 +752,7 @@ async function adminUsers() {
       return {
         id: u.id,
         ref: String(u.id).slice(0, 8),
-        phone: decryptPhone(u.phoneEnc),
+        phone: null,
         created: u.created,
         lastSeen: u.lastSeen,
         lastChat: u.lastChat,
@@ -852,7 +843,7 @@ async function apiAdmin(req, res, urlPath) {
     const k = sha256((req.headers.authorization || '').slice(7));
     if (viewedAccounts.has(k)) return;
     viewedAccounts.add(k);
-    logAdmin(req, 'view_accounts', '', 'Liste des comptes et des numéros');
+    logAdmin(req, 'view_accounts', '', 'Liste des comptes');
   };
   if (urlPath === '/api/admin/users' && req.method === 'GET') {
     noteView();
@@ -884,7 +875,7 @@ async function apiAdmin(req, res, urlPath) {
     const all = (await adminUsers()).users;
     const user = all.find((u) => u.id === detail[1]);
     if (!user) return json(res, 404, { error: 'Compte introuvable.' });
-    logAdmin(req, 'view_account', user.phone ? `${maskPhone(user.phone)} (${user.ref})` : `Compte ${user.ref}`);
+    logAdmin(req, 'view_account', `Compte ${user.ref}`);
     const since = dayKey(Date.now() - 29 * DAY_MS);
     const act = await db.userActivity(user.id, since);
     const byDay = new Map(act.map((a) => [a.day, a]));
@@ -984,8 +975,9 @@ async function onRequest(req, res) {
   }
   try {
     if (urlPath === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true });
-    if (urlPath === '/api/otp/start' && req.method === 'POST') return await apiOtpStart(req, res);
-    if (urlPath === '/api/otp/verify' && req.method === 'POST') return await apiOtpVerify(req, res);
+    if (urlPath === '/api/account/create' && req.method === 'POST') return await apiAccountCreate(req, res);
+    if (urlPath === '/api/account/recover' && req.method === 'POST') return await apiAccountRecover(req, res);
+    if (urlPath === '/api/account/rotate' && req.method === 'POST') return await apiAccountRotate(req, res);
     if (urlPath === '/api/logout' && req.method === 'POST') return await apiLogout(req, res);
     if (urlPath === '/api/account/delete' && req.method === 'POST') return await apiDeleteAccount(req, res);
     if (urlPath.startsWith('/api/admin/')) return await apiAdmin(req, res, urlPath);
@@ -1093,6 +1085,13 @@ async function join(ws, role) {
   if (role === 'listen' && isBanned(await db.rating(c.userId))) {
     send(ws, { t: 'error', code: 'banned' });
     return;
+  }
+  if (role === 'listen' && LISTEN_AFTER_MS > 0) {
+    const created = await db.userCreated(c.userId);
+    if (created && Date.now() - created < LISTEN_AFTER_MS) {
+      send(ws, { t: 'error', code: 'too_new', at: created + LISTEN_AFTER_MS });
+      return;
+    }
   }
   if (rooms.size >= MAX_ROOMS) {
     send(ws, { t: 'error', code: 'full' });

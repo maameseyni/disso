@@ -361,15 +361,12 @@
   function renderFunnel(f) {
     if (!f) return;
     set('#f-title', PERIOD_TXT[period].toLowerCase());
-    // Les numéros saisis sont comptés par journée entière : « hier » veut dire toute la journée d'hier.
-    const dayPrev = period === 1 ? "toute la journée d'hier" : PREV_TXT[period];
     const steps = [
-      { label: 'Nouveaux numéros saisis', value: f.started, note: `${n(f.prev.started)} sur ${dayPrev}` },
-      { label: 'Ont validé le code (compte créé)', value: f.created, note: `${n(f.prev.created)} sur ${PREV_TXT[period]}` },
+      { label: 'Comptes créés', value: f.created, note: `${n(f.prev.created)} sur ${PREV_TXT[period]}` },
       { label: 'Ont fait une première discussion', value: f.chatted, note: f.chatted ? `${n(f.speakFirst)} ont parlé · ${n(f.listenFirst)} ont écouté` : '' },
       { label: 'Sont revenus (2 discussions ou plus)', value: f.returned },
     ];
-    set('#f-note', `En plus, ${n(f.logins)} reconnexion${f.logins > 1 ? 's' : ''} de comptes qui existaient déjà. Elles ne comptent pas dans le parcours.`);
+    set('#f-note', `En plus, ${n(f.logins)} compte${f.logins > 1 ? 's' : ''} retrouvé${f.logins > 1 ? 's' : ''} avec leur code sur un autre appareil. Ils ne comptent pas dans le parcours.`);
     const top = Math.max(1, steps[0].value, ...steps.map((s) => s.value));
     const ol = $('#funnel');
     ol.textContent = '';
@@ -518,7 +515,7 @@
   function renderAccountStats(a) {
     set('#acc-badge', n(a.total));
     set('#a-total', n(a.total));
-    set('#a-total-sub', `${n(a.withPhone)} avec leur numéro`);
+    set('#a-total-sub', 'sans nom ni numéro');
     set('#a-new7', n(a.new7));
     set('#a-new30', `${n(a.new30)} sur 30 jours`);
     set('#a-active7', n(a.active7));
@@ -547,7 +544,7 @@
   function accFiltered() {
     const q = $('#acc-search').value.replace(/[\s.-]/g, '');
     return accounts.filter((u) => {
-      if (q && !(u.phone || '').includes(q) && !u.ref.includes(q)) return false;
+      if (q && !u.ref.includes(q.toLowerCase())) return false;
       switch (accFilter) {
         case 'online': return u.online;
         case 'speakers': return u.spoke > 0;
@@ -597,18 +594,13 @@
       };
       const ph = document.createElement('span');
       ph.className = 'phone';
-      if (u.phone) {
+      {
         const dot = document.createElement('i');
         dot.className = `on-dot${u.inChat ? ' chat' : u.online ? '' : ' off'}`;
         dot.title = u.inChat ? 'En discussion' : u.online ? 'En ligne' : 'Hors ligne';
         const num = document.createElement('b');
-        num.textContent = phoneFmt(u.phone);
+        num.textContent = `Compte ${u.ref}`;
         ph.append(dot, num);
-      } else {
-        const none = document.createElement('span');
-        none.className = 'muted-cell';
-        none.textContent = `Compte ${u.ref}`;
-        ph.appendChild(none);
       }
       td(ph);
       td(dateFr(u.created));
@@ -913,7 +905,7 @@
   const LOG_ACTIONS = {
     login: ['Connexion', 'access'],
     login_failed: ['Mot de passe refusé', 'access', 'bad'],
-    view_accounts: ['A consulté les numéros', 'access'],
+    view_accounts: ['A consulté les comptes', 'access'],
     view_account: ['A ouvert une fiche', 'access'],
     block: ['Compte suspendu', 'actions', 'bad'],
     unblock: ['Compte réintégré', 'actions'],

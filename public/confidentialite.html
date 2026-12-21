@@ -38,12 +38,14 @@
     <ul>
       <li>Les messages et les vocaux. Ils passent d'un téléphone à l'autre, en mémoire, le temps de la discussion. Ils sont effacés à la fin, ou après 10 minutes sans message.</li>
       <li>Le fait de savoir qui a parlé avec qui.</li>
+      <li>Ton numéro de téléphone, ton nom ou ton e-mail : Disso ne les demande pas.</li>
+      <li>Ton code Disso lui-même. Seule son empreinte est gardée : elle permet de reconnaître le code, pas de le retrouver.</li>
       <li>Le nom et le numéro d'un paiement. Les abonnements ne sont pas encore en service.</li>
     </ul>
 
     <h2>Ce qui est gardé</h2>
     <ul>
-      <li>Un identifiant de compte, le numéro de téléphone chiffré, son empreinte, la date de création et celle de la dernière visite. Le numéro est chiffré avec une clé que seul le serveur possède : la base de données seule ne permet pas de le lire.</li>
+      <li>Un identifiant de compte, l'empreinte de ton code Disso, la date de création et celle de la dernière visite. Ton code reste sur ton téléphone : si tu le perds, personne ne peut le retrouver, même nous.</li>
       <li>Pour chaque compte : le nombre de discussions où il a parlé, où il a écouté, et le temps total passé à discuter.</li>
       <li>Pour chaque discussion, sans dire qui y participait : l'heure de début, la durée, comment elle s'est terminée, et le nombre de messages et de vocaux.</li>
       <li>L'empreinte du jeton de connexion, pendant 30 jours au plus. La déconnexion ou la suppression du compte l'efface.</li>
@@ -52,16 +54,15 @@
       <li>Les signalements : le compte signalé et le motif choisi (insultes, drague, demande de contact, menaces, autre). On ne garde ni qui a signalé, ni ce qui a été dit.</li>
       <li>Le nombre de fois où un compte a essayé d'envoyer un numéro, un lien ou un réseau social. Le message lui-même n'est pas gardé.</li>
       <li>Les temps d'attente avant une mise en relation, sans dire à quel compte ils correspondent.</li>
-      <li>Un journal de l'administration : chaque connexion, consultation des numéros et action (suspension, suppression), avec une empreinte courte de l'appareil.</li>
+      <li>Un journal de l'administration : chaque connexion, consultation des comptes et action (suspension, suppression), avec une empreinte courte de l'appareil.</li>
       <li>La liste des pseudos proposés, qui ne sont pas les vrais noms.</li>
-      <li>Un code SMS, sous forme d'empreinte, pendant quelques minutes, le temps de vérifier le numéro.</li>
     </ul>
 
     <h2>Qui voit quoi</h2>
     <p>La personne en face voit le pseudo du moment, le texte et le vocal. Elle peut faire une capture d'écran : une application web ne peut pas l'empêcher.</p>
     <p>Le déguisement de la voix est fait sur le téléphone, avant l'envoi. Le mode « Ma vraie voix » envoie la voix telle quelle. Une application modifiée pourrait aussi envoyer la voix sans la déguiser.</p>
-    <p>Le fournisseur de SMS voit le numéro, le temps d'envoyer le code. L'hébergeur voit les adresses IP le temps des connexions. Disso ne les écrit pas dans sa base.</p>
-    <p>L'administration voit les comptes avec leur numéro, des compteurs et les notes des écouteurs. Elle ne voit jamais les messages, les vocaux, ni qui a parlé avec qui.</p>
+    <p>L'hébergeur voit les adresses IP le temps des connexions. Disso ne les écrit pas dans sa base.</p>
+    <p>L'administration voit les comptes sous une référence courte, sans nom ni numéro, avec des compteurs et les notes des écouteurs. Elle ne voit jamais les messages, les vocaux, ni qui a parlé avec qui.</p>
 
     <h2>Tes choix</h2>
     <p>Tu peux te déconnecter, ou supprimer ton compte, depuis l'accueil. La suppression efface le compte, les sessions et les notes. Elle ne peut pas effacer ce qu'une autre personne aurait déjà copié sur son téléphone.</p>

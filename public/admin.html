@@ -273,7 +273,7 @@
           </table>
         </div>
         <p class="empty" id="log-empty" hidden>Rien dans le journal pour l'instant.</p>
-        <p class="fine">Chaque connexion, consultation des numéros et action est notée ici. L'appareil est une empreinte courte de l'adresse internet, pas l'adresse elle-même.</p>
+        <p class="fine">Chaque connexion, consultation des comptes et action est notée ici. L'appareil est une empreinte courte de l'adresse internet, pas l'adresse elle-même.</p>
       </div>
     </section>
 
@@ -282,7 +282,7 @@
       <div class="box">
         <div class="box-head"><h3>Le parcours d'inscription</h3><span class="muted" id="f-title">les 30 derniers jours</span></div>
         <ol class="funnel" id="funnel"></ol>
-        <p class="fine" id="f-note">Un code validé compte aussi les personnes qui se reconnectent. Les comptes créés sont les nouveaux seulement.</p>
+        <p class="fine" id="f-note"></p>
       </div>
       <div class="kpis kpis-big acc-kpis">
         <div class="kpi"><b id="a-total">–</b><span>comptes</span><small id="a-total-sub"></small></div>
@@ -298,7 +298,7 @@
       <div class="box">
         <div class="box-head">
           <h3><span id="acc-shown">0</span> comptes</h3>
-          <input class="input search" id="acc-search" type="search" placeholder="Chercher un numéro" aria-label="Chercher un numéro">
+          <input class="input search" id="acc-search" type="search" placeholder="Chercher une référence" aria-label="Chercher une référence">
         </div>
         <div class="filters" role="group" aria-label="Filtrer les comptes">
           <button type="button" class="on" data-filter="all">Tous</button>
@@ -312,7 +312,7 @@
         <div class="table-wrap">
           <table class="table acc-table" id="acc-table">
             <thead><tr>
-              <th><button type="button" data-sort="phone">Numéro</button></th>
+              <th><button type="button" data-sort="phone">Compte</button></th>
               <th><button type="button" data-sort="created">Inscrit</button></th>
               <th><button type="button" data-sort="lastSeen">Dernière visite</button></th>
               <th class="num"><button type="button" data-sort="spoke">A parlé</button></th>
@@ -330,7 +330,7 @@
           <span id="acc-page"></span>
           <button class="btn small ghost" type="button" id="acc-next">Suivant</button>
         </div>
-        <p class="fine">Clique sur un compte pour voir sa fiche, le suspendre ou le supprimer. Les numéros sont chiffrés dans la base et ne s'affichent qu'ici.</p>
+        <p class="fine">Clique sur un compte pour voir sa fiche, le suspendre ou le supprimer. Disso ne connaît ni le nom ni le numéro des personnes : chaque compte n'a qu'une référence.</p>
       </div>
     </section>
 
@@ -424,7 +424,7 @@
         <div class="danger-zone">
           <button class="btn small danger" type="button" id="btn-del-start">Supprimer ce compte</button>
           <div class="del-confirm" id="del-confirm" hidden>
-            <p>Le compte, son historique et ses notes sont effacés pour de bon. La personne pourra recréer un compte avec le même numéro.</p>
+            <p>Le compte, son historique et ses notes sont effacés pour de bon. La personne pourra créer un nouveau compte.</p>
             <div class="row-btns">
               <button class="btn small ghost" type="button" id="btn-del-cancel">Annuler</button>
               <button class="btn small del-btn" type="button" id="btn-del-ok">Supprimer définitivement</button>
