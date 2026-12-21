@@ -1775,17 +1775,18 @@
     const granted = pushSupported && Notification.permission === 'granted';
     $('#notif-messages').checked = !!(p.messages && granted);
     $('#notif-waiting').checked = !!(p.waiting && granted);
-    const needInstall = pushSupported && isIos && !isStandalone();
+    // Sur iPhone, Safari cache les notifications tant que Disso n'est pas installé sur l'écran d'accueil.
+    const needInstall = isIos && !isStandalone();
     const off = !pushSupported || needInstall || (pushSupported && Notification.permission === 'denied');
     $('#notif-messages').disabled = off;
     $('#notif-waiting').disabled = off;
     $('#notif-install').hidden = !needInstall;
-    $('#notif-why').textContent = !pushSupported
-      ? 'Ce navigateur ne gère pas les notifications.'
-      : needInstall
-        ? "Sur iPhone, ajoute d'abord Disso à ton écran d'accueil, puis ouvre-le depuis son icône."
+    $('#notif-why').textContent = needInstall
+      ? "Sur iPhone, les notifications ne marchent qu'avec Disso installé. Ajoute-le à ton écran d'accueil, puis ouvre-le depuis son icône."
+      : !pushSupported
+        ? (isIos ? 'Mets ton iPhone à jour (iOS 16.4 ou plus récent) pour recevoir les notifications.' : 'Ce navigateur ne gère pas les notifications.')
         : Notification.permission === 'denied'
-          ? 'Les notifications sont bloquées pour Disso. Autorise-les dans les réglages du téléphone.'
+          ? (isIos ? 'Les notifications sont bloquées. Va dans Réglages, puis Notifications, puis Disso, et autorise-les.' : 'Les notifications sont bloquées pour Disso. Autorise-les dans les réglages du navigateur.')
           : "Disso ne montre jamais le contenu d'un message dans une notification.";
     $('#notif-nudge').hidden = !pushReady() || !!p.messages || store.get('disso.nudgeOff', '') === '1';
   }
