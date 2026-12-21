@@ -1420,6 +1420,32 @@
     }
   });
 
+/* ---------- Menu du compte (bouton rond en bas de l'accueil) ---------- */
+  const fan = $('#fan');
+  /** Place les actions visibles sur l'arc (5 ou 6 selon que « Installer » est proposé). */
+  function layoutFan() {
+    $('#btn-fan-install').hidden = isStandalone();
+    const items = [...fan.querySelectorAll('.fan-item')].filter((el) => !el.hidden);
+    fan.classList.toggle('six', items.length === 6);
+    items.forEach((el, i) => {
+      el.className = el.className.replace(/\s?p\d/g, '') + ' p' + i;
+    });
+  }
+  function setFan(open) {
+    if (open) layoutFan();
+    fan.classList.toggle('open', open);
+    $('#fan-toggle').setAttribute('aria-expanded', String(open));
+    $('#fan-toggle').setAttribute('aria-label', open ? 'Fermer le menu' : 'Mon compte et réglages');
+    if (open) { const first = fan.querySelector('.fan-item'); if (first) setTimeout(() => first.focus({ preventScroll: true }), 60); }
+  }
+  $('#fan-toggle').addEventListener('click', () => setFan(!fan.classList.contains('open')));
+  $('#fan-veil').addEventListener('click', () => setFan(false));
+  $('#btn-fan-install').addEventListener('click', () => setTimeout(installApp, 200));
+  fan.querySelectorAll('.fan-item').forEach((el) => el.addEventListener('click', () => setFan(false)));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && fan.classList.contains('open')) { setFan(false); $('#fan-toggle').focus(); }
+  });
+
   $('#btn-mycode').addEventListener('click', () => showMyCode(false));
   // « C'est noté » envoie un vrai formulaire : le téléphone propose d'enregistrer le code dans son trousseau.
   $('#save-code-form').addEventListener('submit', async (e) => {
