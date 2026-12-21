@@ -1780,7 +1780,6 @@
     const off = !pushSupported || needInstall || (pushSupported && Notification.permission === 'denied');
     // Jamais grisés : un appui active, ou explique ce qui bloque.
     $('#notif-sheet').classList.toggle('notif-off', off);
-    $('#notif-install').hidden = !needInstall;
     $('#notif-why').textContent = needInstall
       ? "Sur iPhone, les notifications ne marchent qu'avec Disso installé. Ajoute-le à ton écran d'accueil, puis ouvre-le depuis son icône."
       : !pushSupported
@@ -1810,7 +1809,6 @@
   }
   $('#notif-messages').addEventListener('change', (e) => onSwitch(e, 'messages'));
   $('#notif-waiting').addEventListener('change', (e) => onSwitch(e, 'waiting'));
-  $('#notif-install').addEventListener('click', () => { closeSheetEl($('#notif-sheet')); setTimeout(installApp, 200); });
   $('#btn-nudge-on').addEventListener('click', async () => {
     const ok = await setNotif({ messages: true });
     if (ok) toast('Tu seras prévenu·e si on t\'écrit pendant que Disso est fermé.');
