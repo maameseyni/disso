@@ -1265,3 +1265,41 @@ h2 { font-size: 26px; }
 .home-screen .stack.grow > h1 { margin-bottom: auto; }
 .home-screen #btn-listen { margin-bottom: auto; }
 .home-screen #install-card { margin-top: 0; }
+/* Grand écran (app installée, sans la barre de Safari) : le texte et les cartes grandissent
+   avec la hauteur, au lieu de laisser des vides. */
+.home-screen h1 { font-size: clamp(25px, min(9.4cqw, 4.9cqh), 46px); }
+.home-screen .choice strong { font-size: clamp(21px, min(7.4cqw, 3.4cqh), 31px); }
+.home-screen .choice span:not(.stat) { font-size: clamp(14.5px, min(4.4cqw, 2.05cqh), 18px); }
+.home-screen .choice .stat { font-size: clamp(13px, min(3.9cqw, 1.8cqh), 16px); }
+.home-screen .choice { padding: clamp(10px, 3.8cqh, 42px) clamp(14px, 5.4cqw, 28px); }
+.home-screen h1 { font-size: clamp(27px, min(10.4cqw, 5.5cqh), 50px); line-height: 1.08; }
+
+/* Charte et compte : sur les écrans courts, tout se resserre avec la hauteur pour tenir sans défiler. */
+.screen.charter-screen:not(.chat) > .stack.grow { padding: clamp(4px, 2cqh, 16px) 0 clamp(4px, 1.8cqh, 14px); gap: clamp(10px, 2.6cqh, 22px); }
+.charter-screen h1 { font-size: clamp(23px, min(8cqw, 4.2cqh), 36px); line-height: 1.2; }
+.charter-screen .rules li { font-size: clamp(17px, min(5.6cqw, 2.6cqh), 22px); padding: clamp(3px, .9cqh, 8px) 0; }
+.charter-screen .card { padding: clamp(12px, 2.2cqh, 20px) clamp(14px, 4.4cqw, 20px); }
+.charter-screen .fact-text { font-size: clamp(14px, min(4.2cqw, 2cqh), 16.5px); }
+.charter-screen .facts { margin-top: clamp(6px, 1.4cqh, 12px); }
+.charter-screen .fact-dots { margin-top: clamp(8px, 1.8cqh, 16px); }
+.phone-form { gap: clamp(8px, 1.8cqh, 16px); }
+.phone-form > .stack.grow { padding: clamp(4px, 3cqh, 40px) 0 clamp(6px, 3cqh, 44px); gap: clamp(8px, 1.8cqh, 16px); }
+.phone-screen h1, .phone-form h1 { font-size: clamp(26px, min(9.4cqw, 5cqh), 44px); margin-bottom: clamp(2px, 1cqh, 10px); }
+.phone-form .lead { margin-bottom: clamp(2px, 1.4cqh, 14px); line-height: 1.5; font-size: clamp(14.5px, min(4.4cqw, 2.1cqh), 17px); }
+.phone-form .assure { gap: clamp(6px, 1.4cqh, 14px); }
+.phone-form .recover { margin-top: clamp(6px, 2cqh, 18px); gap: clamp(8px, 1.4cqh, 12px); }
+/* Très petits écrans (iPhone SE dans Safari) : encore plus serré. */
+@container app (max-height: 660px) {
+  .screen.charter-screen:not(.chat) > .stack.grow { gap: 8px; padding: 0 0 4px; }
+  .charter-screen h1 { font-size: clamp(21px, 6.6cqw, 26px); }
+  .charter-screen .rules { margin-top: 2px; }
+  .charter-screen .rules li { font-size: 16.5px; padding: 2px 0; }
+  .charter-screen .card { padding: 10px 14px; }
+  .charter-screen .fact-dots { margin-top: 6px; }
+  .phone-form > .stack.grow { padding: 0 0 4px; gap: 6px; }
+  .phone-screen h1, .phone-form h1 { font-size: clamp(23px, 7.6cqw, 28px); }
+  .phone-form .lead { font-size: 14px; line-height: 1.4; margin-bottom: 0; }
+  .phone-form .assure { gap: 5px; }
+  .phone-form .assure li { font-size: 13.5px; }
+  .phone-form .recover { margin-top: 4px; gap: 6px; }
+}
