@@ -1412,6 +1412,15 @@ function leaveSeat(ws) {
   const room = ws.c.room;
   const role = ws.c.role;
   if (!room || room.ended || room.away[role]) return;
+  // App seulement en arrière-plan (autre app ouverte, écran verrouillé) : le téléphone coupe la connexion,
+  // mais la personne n'est pas partie. On garde sa place sans rien dire ; les 10 min d'inactivité s'appliquent.
+  if (ws.c.hidden && !ws.c.leaving) {
+    room.away[role] = setTimeout(() => {
+      room.away[role] = null;
+      endRoom(room, 'partner', ws, 'left');
+    }, INACTIVITY_MS);
+    return;
+  }
   room.away[role] = setTimeout(() => {
     room.away[role] = null;
     endRoom(room, 'partner', ws, 'left');
@@ -1563,6 +1572,11 @@ async function onMessage(ws, raw, isBinary) {
       break;
     case 'vis':
       c.hidden = m.hidden === true;
+      if (!c.hidden) c.leaving = false;
+      break;
+    case 'leaving':
+      // La page se ferme vraiment (onglet fermé, rechargement) : on attendra 45 s.
+      c.leaving = true;
       break;
     case 'cancel':
       if (c.state === 'queued') {

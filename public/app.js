@@ -1820,7 +1820,10 @@
     if (S.ws && S.ws.readyState === 1) send({ t: 'vis', hidden: document.visibilityState !== 'visible' });
   }
   document.addEventListener('visibilitychange', sendVisibility);
-  window.addEventListener('pagehide', sendVisibility);
+  // Fermeture réelle de la page (pas un simple passage en arrière-plan).
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted && S.ws && S.ws.readyState === 1) send({ t: 'leaving' });
+  });
 
   // Toucher une notification « quelqu'un attend » ouvre l'écoute.
   if ('serviceWorker' in navigator) {
