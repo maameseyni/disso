@@ -1174,3 +1174,5 @@ h2 { font-size: 26px; }
   .screen.home-screen { gap: 14px; padding-bottom: 22px; }
   .home-screen h1 { margin-bottom: 0; }
 }
+.notif-off .switch { opacity: .55; }
+.toast { z-index: 60; }

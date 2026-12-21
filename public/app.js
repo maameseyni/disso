@@ -1778,8 +1778,8 @@
     // Sur iPhone, Safari cache les notifications tant que Disso n'est pas installé sur l'écran d'accueil.
     const needInstall = isIos && !isStandalone();
     const off = !pushSupported || needInstall || (pushSupported && Notification.permission === 'denied');
-    $('#notif-messages').disabled = off;
-    $('#notif-waiting').disabled = off;
+    // Jamais grisés : un appui active, ou explique ce qui bloque.
+    $('#notif-sheet').classList.toggle('notif-off', off);
     $('#notif-install').hidden = !needInstall;
     $('#notif-why').textContent = needInstall
       ? "Sur iPhone, les notifications ne marchent qu'avec Disso installé. Ajoute-le à ton écran d'accueil, puis ouvre-le depuis son icône."
@@ -1791,8 +1791,25 @@
     $('#notif-nudge').hidden = !pushReady() || !!p.messages || store.get('disso.nudgeOff', '') === '1';
   }
   $('#btn-notif').addEventListener('click', () => { renderNotif(); openSheet($('#notif-sheet')); });
-  $('#notif-messages').addEventListener('change', (e) => setNotif({ messages: e.target.checked }));
-  $('#notif-waiting').addEventListener('change', (e) => setNotif({ waiting: e.target.checked }));
+  /** Ce qui empêche les notifications sur ce téléphone, ou rien. */
+  function notifBlocker() {
+    if (isIos && !isStandalone()) return 'install';
+    if (!pushSupported) return isIos ? 'Mets ton iPhone à jour (iOS 16.4 ou plus récent) pour recevoir les notifications.' : 'Ce navigateur ne gère pas les notifications.';
+    if (Notification.permission === 'denied') return isIos ? 'Les notifications sont bloquées. Va dans Réglages, puis Notifications, puis Disso, et autorise-les.' : 'Les notifications sont bloquées pour Disso dans les réglages du navigateur.';
+    return null;
+  }
+  function onSwitch(e, key) {
+    const block = notifBlocker();
+    if (block && e.target.checked) {
+      e.target.checked = false;
+      if (block === 'install') { closeSheetEl($('#notif-sheet')); setTimeout(installApp, 200); }
+      else toast(block);
+      return;
+    }
+    setNotif({ [key]: e.target.checked });
+  }
+  $('#notif-messages').addEventListener('change', (e) => onSwitch(e, 'messages'));
+  $('#notif-waiting').addEventListener('change', (e) => onSwitch(e, 'waiting'));
   $('#notif-install').addEventListener('click', () => { closeSheetEl($('#notif-sheet')); setTimeout(installApp, 200); });
   $('#btn-nudge-on').addEventListener('click', async () => {
     const ok = await setNotif({ messages: true });
