@@ -1260,3 +1260,8 @@ h2 { font-size: 26px; }
 .home-screen .stack.grow > .presence, .home-screen .stack.grow > .presence[hidden] + h1 { margin-top: auto; }
 .home-screen .choice { padding: clamp(10px, 3.4cqh, 34px) clamp(14px, 4.8cqw, 24px); }
 .home-screen #btn-listen { margin-bottom: 0; }
+/* L'espace libre se partage en trois : au-dessus du titre, entre le titre et les cartes, sous les cartes.
+   Quand la carte d'installation est là, elle se pose en bas, sans prendre de part en plus. */
+.home-screen .stack.grow > h1 { margin-bottom: auto; }
+.home-screen #btn-listen { margin-bottom: auto; }
+.home-screen #install-card { margin-top: 0; }
