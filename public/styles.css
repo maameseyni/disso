@@ -369,8 +369,9 @@ h2 { font-size: 26px; }
 /* Charte et numéro : le même fond, lueur en haut et en bas */
 .charter-screen,
 .phone-screen {
+    /* lueur un peu plus bas : le tout haut reste exactement du fond, comme la barre de la batterie */
   background:
-    radial-gradient(110% 45% at 50% -8%, color-mix(in srgb, var(--hero-glow) 50%, transparent), transparent 60%),
+    radial-gradient(110% 45% at 50% 30%, color-mix(in srgb, var(--hero-glow) 50%, transparent), transparent 60%),
     radial-gradient(60% 32% at 100% 100%, color-mix(in srgb, var(--hero-glow-2) 50%, transparent), transparent 70%),
     var(--bg);
 }

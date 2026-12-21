@@ -3,7 +3,7 @@
  * même avec un réseau faible. Les discussions ne passent JAMAIS par ce cache
  * (elles passent par la WebSocket, que le service worker ne voit pas).
  */
-const CACHE = 'disso-v107';
+const CACHE = 'disso-v110';
 const SHELL = [
   '/',
   '/index.html',
