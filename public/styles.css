@@ -1160,3 +1160,17 @@ h2 { font-size: 26px; }
 .info-sheet > * { align-self: stretch; }
 .info-sheet .sheet-head h2 { flex: 1; margin: 0; text-align: left; }
 .info-sheet .sheet-handle { align-self: center; }
+/* Carte d'installation compacte : une seule ligne */
+.install-card { gap: 10px; padding: 6px 4px 6px 8px; border-radius: 14px; }
+.install-icon { width: 28px; height: 28px; border-radius: 9px; }
+.install-icon svg { width: 16px; height: 16px; }
+.install-text b { font-size: 13.5px; }
+.install-card .btn.small { padding: 6px 12px; font-size: 13px; min-height: 0; }
+.install-x { width: 26px; height: 26px; }
+/* Petits téléphones : l'accueil tient sans défiler, même avec la carte d'installation */
+@media (max-height: 760px) {
+  .home-screen .choice { padding: 16px 18px; gap: 4px; }
+  .screen.home-screen:not(.chat) > .stack.grow { gap: 12px; padding-top: 4px; padding-bottom: 4px; }
+  .screen.home-screen { gap: 14px; padding-bottom: 22px; }
+  .home-screen h1 { margin-bottom: 0; }
+}
