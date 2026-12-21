@@ -515,7 +515,6 @@
   function renderAccountStats(a) {
     set('#acc-badge', n(a.total));
     set('#a-total', n(a.total));
-    set('#a-total-sub', 'sans nom ni numéro');
     set('#a-new7', n(a.new7));
     set('#a-new30', `${n(a.new30)} sur 30 jours`);
     set('#a-active7', n(a.active7));
@@ -535,6 +534,8 @@
     try {
       const r = await api('/api/admin/users');
       accounts = r.users;
+      const keys = accounts.filter((u) => u.passkey).length;
+      set('#a-total-sub', `sans nom ni numéro · ${n(keys)} protégé${keys > 1 ? 's' : ''} par une clé`);
       renderAccounts();
     } catch (err) {
       toast(err.message);
@@ -718,6 +719,7 @@
       set('#d-ratings', n(user.ratings || 0));
       set('#d-judged', user.judged ? `${n(user.judged)} personne${user.judged > 1 ? 's' : ''}` : 'personne');
       set('#d-contacts', user.contactAttempts ? n(user.contactAttempts) : 'aucun');
+      set('#d-passkey', user.passkey ? 'oui, protégé par un téléphone' : 'non, code seulement');
       set('#d-reports', user.reports ? `${n(user.reports)}${user.openReports ? ` · ${n(user.openReports)} à traiter` : ''}` : 'aucun');
       drawAccDays(days);
       $('#block-form').hidden = user.blocked;

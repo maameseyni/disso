@@ -1075,3 +1075,25 @@ h2 { font-size: 26px; }
 .copy-btn[hidden] { display: none; }
 .mycode-rotate { align-self: flex-start; justify-self: start; padding: 4px 0; font: 600 14.5px/1.2 var(--sans); color: var(--muted); text-decoration: none; }
 .mycode-rotate:hover, .mycode-rotate:focus-visible { color: var(--text); }
+
+/* ---------- Clés d'accès ---------- */
+.pk-login { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 18px; height: 48px; }
+.pk-login svg, .protect-icon svg { width: 20px; height: 20px; }
+.pk-login[hidden] { display: none; }
+.eye-btn { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.eye-btn svg { width: 18px; height: 18px; }
+.eye-btn[aria-pressed="true"], .eye-btn:hover { color: var(--text); }
+.protect {
+  display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 14px;
+  border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
+}
+.protect[hidden] { display: none; }
+.protect-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--accent-soft); background: var(--primary-tint); }
+.protect-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.protect-text b { font-size: 14.5px; font-weight: 600; color: var(--text); }
+.protect-text span { font-size: 13px; line-height: 1.35; color: var(--muted); }
+.protect .btn.small { flex: none; padding: 9px 14px; }
+.protect-done { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--accent-ink); background: var(--accent); }
+.protect-done[hidden] { display: none; }
+.protect-done svg { width: 16px; height: 16px; }
+.protect.done { border-color: var(--primary-line); }

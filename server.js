@@ -342,6 +342,128 @@ async function apiAccountRecover(req, res) {
   json(res, 200, { token, code: formatAccountCode(code) });
 }
 
+/* ---------- Clés d'accès : empreinte, visage ou code du téléphone ---------- */
+
+const passkey = require('./lib/passkey');
+const pkChallenges = new Map(); // id → { challenge, kind, userId, exp }
+const PK_TTL = 5 * 60 * 1000;
+const pkLimit = limiter(20, 10 * 60 * 1000);
+
+/** Site et origine attendus : ceux de la page qui appelle, déjà contrôlés par originOk. */
+function pkSite(req) {
+  if (!req.headers.origin || !originOk(req)) return null;
+  try {
+    const u = new URL(req.headers.origin);
+    return { origin: u.origin, rpId: u.hostname };
+  } catch {
+    return null;
+  }
+}
+function pkNewChallenge(kind, userId) {
+  const now = Date.now();
+  for (const [k, v] of pkChallenges) if (v.exp < now) pkChallenges.delete(k);
+  if (pkChallenges.size > 5000) return null;
+  const id = crypto.randomBytes(16).toString('base64url');
+  const challenge = crypto.randomBytes(32).toString('base64url');
+  pkChallenges.set(id, { challenge, kind, userId, exp: now + PK_TTL });
+  return { id, challenge };
+}
+function pkTakeChallenge(id, kind) {
+  const c = pkChallenges.get(String(id || ''));
+  pkChallenges.delete(String(id || ''));
+  if (!c || c.kind !== kind || c.exp < Date.now()) return null;
+  return c;
+}
+async function userFromBody(body) {
+  const token = body && typeof body.token === 'string' ? body.token : '';
+  return token ? db.userFromTokenHash(sha256(token)) : null;
+}
+
+/** Étape 1 de la création : le téléphone reçoit un défi à signer. */
+async function apiPasskeyRegisterOptions(req, res) {
+  if (!pkLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
+  const site = pkSite(req);
+  if (!site) return json(res, 403, { error: 'Origine refusée.' });
+  const userId = await userFromBody(await readBody(req));
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  const ch = pkNewChallenge('register', userId);
+  if (!ch) return json(res, 503, { error: 'Réessaie dans un instant.' });
+  const existing = await db.passkeyIds(userId);
+  json(res, 200, {
+    challengeId: ch.id,
+    publicKey: {
+      challenge: ch.challenge,
+      rp: { id: site.rpId, name: 'Disso' },
+      // Identifiant opaque : jamais de nom, d'e-mail ni de numéro.
+      user: { id: passkey.b64u(crypto.createHash('sha256').update('disso-user:' + userId).digest().subarray(0, 16)), name: 'Compte Disso', displayName: 'Compte Disso' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -8 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+      attestation: 'none',
+      timeout: 120000,
+      excludeCredentials: existing.map((id) => ({ type: 'public-key', id })),
+    },
+  });
+}
+
+/** Étape 2 : on vérifie la signature et on garde la clé publique. */
+async function apiPasskeyRegisterVerify(req, res) {
+  const site = pkSite(req);
+  if (!site) return json(res, 403, { error: 'Origine refusée.' });
+  const body = await readBody(req);
+  const userId = await userFromBody(body);
+  const ch = pkTakeChallenge(body && body.challengeId, 'register');
+  if (!userId || !ch || ch.userId !== userId) return json(res, 400, { error: 'La demande a expiré. Réessaie.' });
+  let key;
+  try {
+    key = passkey.verifyRegistration({ response: body.credential, challenge: ch.challenge, origin: site.origin, rpId: site.rpId });
+  } catch (e) {
+    console.warn('passkey: création refusée :', e.message);
+    return json(res, 400, { error: 'Ton téléphone n\'a pas pu créer la clé. Réessaie.' });
+  }
+  if (await db.getPasskey(key.id)) return json(res, 409, { error: 'Cette clé est déjà enregistrée.' });
+  await db.addPasskey({ ...key, userId });
+  json(res, 200, { ok: true });
+}
+
+/** Connexion, étape 1 : un défi, sans dire quel compte on cherche. */
+async function apiPasskeyLoginOptions(req, res) {
+  if (!pkLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
+  const site = pkSite(req);
+  if (!site) return json(res, 403, { error: 'Origine refusée.' });
+  const ch = pkNewChallenge('login', null);
+  if (!ch) return json(res, 503, { error: 'Réessaie dans un instant.' });
+  json(res, 200, {
+    challengeId: ch.id,
+    publicKey: { challenge: ch.challenge, rpId: site.rpId, userVerification: 'required', timeout: 120000, allowCredentials: [] },
+  });
+}
+
+/** Connexion, étape 2 : la clé signe, on ouvre une session. */
+async function apiPasskeyLoginVerify(req, res) {
+  const site = pkSite(req);
+  if (!site) return json(res, 403, { error: 'Origine refusée.' });
+  const body = await readBody(req);
+  const ch = pkTakeChallenge(body && body.challengeId, 'login');
+  const cred = body && body.credential;
+  const refuse = () => json(res, 401, { error: 'Cette clé ne correspond à aucun compte Disso.' });
+  if (!ch) return json(res, 400, { error: 'La demande a expiré. Réessaie.' });
+  if (!cred || typeof cred.id !== 'string' || cred.id.length > 1400) return refuse();
+  const stored = await db.getPasskey(cred.id);
+  if (!stored) return refuse();
+  let counter;
+  try {
+    counter = passkey.verifyAuthentication({ response: cred, challenge: ch.challenge, origin: site.origin, rpId: site.rpId, stored });
+  } catch (e) {
+    console.warn('passkey: connexion refusée :', e.message);
+    return refuse();
+  }
+  await db.touchPasskey(stored.id, counter);
+  const token = crypto.randomBytes(32).toString('base64url');
+  if (!(await db.openSession(stored.userId, sha256(token), Date.now() + db.sessionMs))) return refuse();
+  count('logins');
+  json(res, 200, { token });
+}
+
 /** Nouveau code : l'ancien ne marche plus. Sert aussi aux comptes créés avant les codes. */
 async function apiAccountRotate(req, res) {
   const body = await readBody(req);
@@ -729,7 +851,7 @@ async function accountStats() {
 }
 
 async function adminUsers() {
-  const [users, ratings, reports] = await Promise.all([db.listUsers(), db.flaggedRatings(), db.listReports()]);
+  const [users, ratings, reports, withKey] = await Promise.all([db.listUsers(), db.flaggedRatings(), db.listReports(), db.passkeyUsers()]);
   const byUser = new Map(ratings.map((r) => [r.user_id, r]));
   const reportsOf = new Map();
   for (const r of reports) {
@@ -753,6 +875,7 @@ async function adminUsers() {
         id: u.id,
         ref: String(u.id).slice(0, 8),
         phone: null,
+        passkey: withKey.has(u.id),
         created: u.created,
         lastSeen: u.lastSeen,
         lastChat: u.lastChat,
@@ -978,6 +1101,10 @@ async function onRequest(req, res) {
     if (urlPath === '/api/account/create' && req.method === 'POST') return await apiAccountCreate(req, res);
     if (urlPath === '/api/account/recover' && req.method === 'POST') return await apiAccountRecover(req, res);
     if (urlPath === '/api/account/rotate' && req.method === 'POST') return await apiAccountRotate(req, res);
+    if (urlPath === '/api/passkey/register/options' && req.method === 'POST') return await apiPasskeyRegisterOptions(req, res);
+    if (urlPath === '/api/passkey/register/verify' && req.method === 'POST') return await apiPasskeyRegisterVerify(req, res);
+    if (urlPath === '/api/passkey/login/options' && req.method === 'POST') return await apiPasskeyLoginOptions(req, res);
+    if (urlPath === '/api/passkey/login/verify' && req.method === 'POST') return await apiPasskeyLoginVerify(req, res);
     if (urlPath === '/api/logout' && req.method === 'POST') return await apiLogout(req, res);
     if (urlPath === '/api/account/delete' && req.method === 'POST') return await apiDeleteAccount(req, res);
     if (urlPath.startsWith('/api/admin/')) return await apiAdmin(req, res, urlPath);

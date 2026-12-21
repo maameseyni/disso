@@ -40,7 +40,7 @@ Le serveur ne garde pas le numéro en clair, seulement une empreinte HMAC. La cl
 ## Supabase
 
 1. Crée un projet sur [supabase.com](https://supabase.com).
-2. Dans le SQL Editor, exécute `supabase/schema.sql`, puis `supabase/002_admin.sql` puis `supabase/003_moderation_attente.sql` puis `supabase/004_signalements_journal.sql` (numéros chiffrés, statistiques, suspension, attente, signalements et journal).
+2. Dans le SQL Editor, exécute `supabase/schema.sql`, puis `supabase/002_admin.sql` puis `supabase/003_moderation_attente.sql` puis `supabase/004_signalements_journal.sql`, `supabase/005_sans_numero.sql` et `supabase/006_cles_acces.sql` (statistiques, suspension, attente, signalements, journal, code Disso et clés d'accès).
 3. Renseigne `.env` : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (clé secrète, jamais dans le navigateur), `PHONE_HMAC_KEY`, `ADMIN_PASSWORD`.
 4. Pour reprendre les fichiers déjà là : `npm run migrate`.
 

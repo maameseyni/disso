@@ -107,9 +107,12 @@
             <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 16 5v4.6c0 3.6-2.5 6.3-6 7.6-3.5-1.3-6-4-6-7.6V5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m7.2 10 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Tes messages ne sont pas gardés</li>
           </ul>
           <div class="recover">
-            <button class="have-code" id="btn-have-code" type="button" aria-expanded="false" aria-controls="recover-row">J'ai déjà un code<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button class="btn ghost block pk-login" id="btn-pk-login" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.2 8.6A6.6 6.6 0 0 1 18 9.5"/><path d="M5.2 13.2c.4-1.1.5-2.1.5-3"/><path d="M8.6 18.9c1-1.6 1.6-3.6 1.6-6.1a1.8 1.8 0 0 1 3.6 0c0 1.4-.1 2.7-.4 3.9"/><path d="M12 12.8c0 3.3-1 5.9-2.6 7.9"/><path d="M15.7 19.6c.6-1.4 1-3 1.2-4.7M18.3 12.6c0-.7.1-1.5 0-2.2"/></g></svg>Me connecter avec mon téléphone</button>
+            <button class="have-code" id="btn-have-code" type="button" aria-expanded="false" aria-controls="recover-row">J'ai un code<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="recover-row" id="recover-row" hidden>
-              <input class="code-field" id="recover-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DISSO-XXXX-XXXX" maxlength="20" aria-label="Ton code Disso">
+              <input class="sr-only" type="text" name="username" autocomplete="username" value="Compte Disso" tabindex="-1" aria-hidden="true">
+              <input class="code-field" id="recover-code" name="password" type="password" autocomplete="current-password" autocapitalize="characters" spellcheck="false" placeholder="DISSO-XXXX-XXXX" maxlength="20" aria-label="Ton code Disso">
+              <button class="eye-btn" id="btn-eye" type="button" aria-label="Afficher le code" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
               <button class="recover-go" id="btn-recover" type="submit" aria-label="Retrouver mon compte"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
             <p class="field-msg" id="recover-msg" role="alert"></p>
@@ -120,7 +123,9 @@
     </section>
     <section class="screen phone-screen" data-screen="code" hidden>
       <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
-      <div class="phone-form">
+      <form class="phone-form" id="save-code-form" autocomplete="on" novalidate>
+        <input class="sr-only" type="text" name="username" autocomplete="username" value="Compte Disso" tabindex="-1" aria-hidden="true">
+        <input class="sr-only" type="password" name="password" id="save-code-pw" autocomplete="new-password" tabindex="-1" aria-hidden="true">
         <div class="stack grow center-v">
           <h1 id="mycode-title">Voici ton code.</h1>
           <p class="lead" id="mycode-lead">Il remplace le numéro et le mot de passe. Avec lui, tu retrouves ton compte sur un autre téléphone. Garde-le pour toi.</p>
@@ -129,10 +134,19 @@
             <button class="copy-btn" id="btn-copy" type="button" aria-label="Copier le code" title="Copier"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M13 4.6V4.4A1.9 1.9 0 0 0 11.1 2.5H4.4A1.9 1.9 0 0 0 2.5 4.4v6.7A1.9 1.9 0 0 0 4.4 13h.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
           </div>
           <p class="code-hint" id="mycode-hint">Tu le retrouves à tout moment dans « Mon code », en bas de l'accueil.</p>
+          <div class="protect" id="protect" hidden>
+            <span class="protect-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.2 8.6A6.6 6.6 0 0 1 18 9.5"/><path d="M5.2 13.2c.4-1.1.5-2.1.5-3"/><path d="M8.6 18.9c1-1.6 1.6-3.6 1.6-6.1a1.8 1.8 0 0 1 3.6 0c0 1.4-.1 2.7-.4 3.9"/><path d="M12 12.8c0 3.3-1 5.9-2.6 7.9"/><path d="M15.7 19.6c.6-1.4 1-3 1.2-4.7M18.3 12.6c0-.7.1-1.5 0-2.2"/></g></svg></span>
+            <div class="protect-text">
+              <b id="protect-title">Protéger avec ton téléphone</b>
+              <span id="protect-sub">Empreinte ou visage, même sur un nouveau téléphone.</span>
+            </div>
+            <button class="btn ghost small" id="btn-protect" type="button">Activer</button>
+            <span class="protect-done" id="protect-done" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 10.3 3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
           <button class="text-btn mycode-rotate" id="btn-rotate" type="button">Changer de code</button>
         </div>
-        <button class="btn block" id="btn-mycode-done" type="button">C'est noté</button>
-      </div>
+        <button class="btn block" id="btn-mycode-done" type="submit">C'est noté</button>
+      </form>
     </section>
 
     <section class="screen home-screen" data-screen="home" hidden>

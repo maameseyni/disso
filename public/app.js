@@ -1205,6 +1205,84 @@
   }
   const netError = (err) => (navigator.onLine === false ? 'Pas de connexion internet.' : err.message);
 
+  /* Clés d'accès : le téléphone signe un défi, Disso ne reçoit qu'une clé publique. */
+  const pkSupported = !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+  const toB64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+  const credJson = (c) => ({
+    id: c.id,
+    rawId: toB64u(c.rawId),
+    type: c.type,
+    response: {
+      clientDataJSON: toB64u(c.response.clientDataJSON),
+      attestationObject: c.response.attestationObject ? toB64u(c.response.attestationObject) : undefined,
+      authenticatorData: c.response.authenticatorData ? toB64u(c.response.authenticatorData) : undefined,
+      signature: c.response.signature ? toB64u(c.response.signature) : undefined,
+      userHandle: c.response.userHandle ? toB64u(c.response.userHandle) : undefined,
+    },
+  });
+  const pkCancelled = (err) => err && (err.name === 'NotAllowedError' || err.name === 'AbortError');
+
+  function renderProtect() {
+    const box = $('#protect');
+    box.hidden = !pkSupported || !S.token;
+    const done = store.get('disso.passkey', '') === '1';
+    box.classList.toggle('done', done);
+    $('#btn-protect').hidden = done;
+    $('#protect-done').hidden = !done;
+    $('#protect-title').textContent = done ? 'Protégé sur ce téléphone' : 'Protéger avec ton téléphone';
+    $('#protect-sub').textContent = done
+      ? 'Reviens avec ton empreinte ou ton visage.'
+      : "Empreinte ou visage, même sur un nouveau téléphone.";
+  }
+
+  $('#btn-protect').addEventListener('click', async () => {
+    const btn = $('#btn-protect');
+    btn.disabled = true;
+    try {
+      const opt = await postJson('/api/passkey/register/options', { token: S.token });
+      const pk = opt.publicKey;
+      pk.challenge = fromB64u(pk.challenge);
+      pk.user.id = fromB64u(pk.user.id);
+      pk.excludeCredentials = (pk.excludeCredentials || []).map((c) => ({ ...c, id: fromB64u(c.id) }));
+      const cred = await navigator.credentials.create({ publicKey: pk });
+      await postJson('/api/passkey/register/verify', { token: S.token, challengeId: opt.challengeId, credential: credJson(cred) });
+      store.set('disso.passkey', '1');
+      renderProtect();
+      toast('Ton compte est protégé par ce téléphone.');
+    } catch (err) {
+      if (err && err.name === 'InvalidStateError') {
+        store.set('disso.passkey', '1');
+        renderProtect();
+        toast('Ce téléphone protège déjà ton compte.');
+      } else if (!pkCancelled(err)) toast(netError(err));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('#btn-pk-login').hidden = !pkSupported;
+  $('#btn-pk-login').addEventListener('click', async () => {
+    const btn = $('#btn-pk-login');
+    btn.disabled = true;
+    $('#recover-msg').textContent = '';
+    try {
+      const opt = await postJson('/api/passkey/login/options', {});
+      const pk = opt.publicKey;
+      pk.challenge = fromB64u(pk.challenge);
+      const cred = await navigator.credentials.get({ publicKey: pk });
+      const data = await postJson('/api/passkey/login/verify', { challengeId: opt.challengeId, credential: credJson(cred) });
+      saveAccount(data);
+      store.set('disso.passkey', '1');
+      goHome();
+      toast('Content de te revoir.');
+    } catch (err) {
+      if (!pkCancelled(err)) $('#recover-msg').textContent = netError(err);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   function saveAccount(data) {
     S.token = data.token;
     store.set('sutura.token', S.token);
@@ -1219,10 +1297,12 @@
     $('#btn-copy').hidden = !code;
     $('#mycode-lead').textContent = code
       ? 'Il remplace le numéro et le mot de passe. Avec lui, tu retrouves ton compte sur un autre téléphone. Garde-le pour toi.'
-      : "Ton compte a été créé avant les codes. Crée ton code pour pouvoir le retrouver sur un autre téléphone.";
+      : "Ton code n'est pas enregistré sur ce téléphone. Crée-en un nouveau pour pouvoir retrouver ton compte : l'ancien ne marchera plus.";
     $('#mycode-hint').hidden = !fresh;
     $('#btn-rotate').textContent = code ? 'Changer de code' : 'Créer mon code';
     $('#btn-mycode-done').textContent = fresh ? "C'est noté" : 'Retour';
+    $('#save-code-pw').value = code;
+    renderProtect();
     show('code');
   }
 
@@ -1251,6 +1331,14 @@
     $('#recover-msg').textContent = '';
     $('#recover-row').classList.remove('bad');
   });
+  $('#btn-eye').addEventListener('click', () => {
+    const f = $('#recover-code');
+    const show = f.type === 'password';
+    f.type = show ? 'text' : 'password';
+    $('#btn-eye').setAttribute('aria-pressed', String(show));
+    $('#btn-eye').setAttribute('aria-label', show ? 'Masquer le code' : 'Afficher le code');
+    f.focus();
+  });
   $('#recover-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const code = $('#recover-code').value.trim();
@@ -1271,7 +1359,17 @@
   });
 
   $('#btn-mycode').addEventListener('click', () => showMyCode(false));
-  $('#btn-mycode-done').addEventListener('click', () => goHome());
+  // « C'est noté » envoie un vrai formulaire : le téléphone propose d'enregistrer le code dans son trousseau.
+  $('#save-code-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = store.get('disso.code', '');
+    if (code && window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+      try {
+        await navigator.credentials.store(new window.PasswordCredential({ id: 'Compte Disso', password: code, name: 'Disso' }));
+      } catch { /* le navigateur peut refuser : le code reste affiché et copiable */ }
+    }
+    goHome();
+  });
   $('#btn-copy').addEventListener('click', async () => {
     const code = store.get('disso.code', '');
     if (!code) return;
@@ -1284,15 +1382,13 @@
   });
   $('#btn-rotate').addEventListener('click', async () => {
     const had = !!store.get('disso.code', '');
-    if (had) {
-      const yes = await ask({
-        title: 'Changer de code ?',
-        text: "L'ancien code ne marchera plus. Pense à noter le nouveau.",
-        ok: 'Changer de code',
-        cancel: 'Annuler',
-      });
-      if (!yes) return;
-    }
+    const yes = await ask({
+      title: had ? 'Changer de code ?' : 'Créer un nouveau code ?',
+      text: "L'ancien code ne marchera plus. Pense à noter le nouveau.",
+      ok: had ? 'Changer de code' : 'Créer mon code',
+      cancel: 'Annuler',
+    });
+    if (!yes) return;
     try {
       const data = await postJson('/api/account/rotate', { token: S.token });
       store.set('disso.code', data.code);
@@ -1321,6 +1417,7 @@
     try {
       localStorage.removeItem('sutura.token');
       localStorage.removeItem('disso.code');
+      localStorage.removeItem('disso.passkey');
     } catch { /* rien */ }
   }
 
