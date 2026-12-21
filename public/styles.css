@@ -1196,11 +1196,10 @@ h2 { font-size: 26px; }
   color: var(--text); background: var(--surface); box-shadow: var(--elev); cursor: pointer;
   transition: background .25s, color .25s, border-color .25s, transform .25s;
 }
-.fan-toggle svg { width: 22px; height: 22px; }
+.fan-toggle svg { width: 24px; height: 24px; }
 .fan-toggle > span { grid-area: 1 / 1; display: grid; place-items: center; transition: opacity .2s, transform .3s cubic-bezier(.3, 1.4, .5, 1); }
-.fan-close { opacity: 0; transform: rotate(-90deg) scale(.6); }
-.fan.open .fan-open { opacity: 0; transform: rotate(90deg) scale(.6); }
-.fan.open .fan-close { opacity: 1; transform: none; }
+/* Le + tourne d'un huitième de tour et devient une croix */
+.fan.open .fan-plus { transform: rotate(135deg); }
 .fan.open .fan-toggle { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .fan-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
