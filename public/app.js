@@ -1704,7 +1704,7 @@
       if (pushReady() && !notifPrefs().waiting) {
         const yes = await ask({
           title: "Être prévenu·e quand quelqu'un attend ?",
-          text: "Disso peut t'envoyer une notification quand quelqu'un attend une écoute, au plus une fois toutes les 30 minutes.",
+          text: "Disso peut t'envoyer une notification dès que quelqu'un a besoin de parler et que personne n'est libre pour écouter.",
           ok: 'Oui, préviens-moi',
           cancel: 'Plus tard',
         });

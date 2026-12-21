@@ -541,7 +541,8 @@ function notifyMessage(room, toRole, kind) {
 /** Quelqu'un attend depuis une minute sans écouteur : on prévient des écouteurs volontaires. */
 // Délai avant de prévenir les écouteurs (0 = dès que quelqu'un attend sans écouteur libre).
 const WAIT_ALERT_MS = Number(process.env.WAIT_ALERT_MS || 0);
-const ALERT_EVERY_MS = 30 * 60 * 1000;
+// Écart minimum entre deux alertes pour un même écouteur (0 = à chaque personne qui attend). Réglable avec ALERT_EVERY_MS.
+const ALERT_EVERY_MS = Number(process.env.ALERT_EVERY_MS || 0);
 async function alertListeners() {
   if (listenQueue.length) return;
   const now = Date.now();
@@ -552,7 +553,7 @@ async function alertListeners() {
   // On ne prévient pas ceux qui sont déjà en discussion ou dans une file : les autres, même avec Disso ouvert, reçoivent l'alerte.
   for (const ws of wss.clients) if (ws.c && ws.c.userId && (ws.c.state === 'chat' || ws.c.state === 'queued')) online.add(ws.c.userId);
   const exclude = new Set(waiting.map((w) => w.c.userId));
-  const targets = (await db.waitingAlertTargets(now - ALERT_EVERY_MS, 40)).filter((t) => !online.has(t.userId) && !exclude.has(t.userId));
+  const targets = (await db.waitingAlertTargets(now - ALERT_EVERY_MS + 1, 40)).filter((t) => !online.has(t.userId) && !exclude.has(t.userId));
   const chosen = [];
   for (const t of targets) {
     if (chosen.length >= 15) break;
