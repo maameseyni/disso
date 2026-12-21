@@ -465,6 +465,111 @@ async function apiPasskeyLoginVerify(req, res) {
   json(res, 200, { token });
 }
 
+/* ---------- Formation des écouteurs ---------- */
+
+async function apiListenerTrained(req, res) {
+  const userId = await userFromBody(await readBody(req));
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  await db.setTrained(userId);
+  json(res, 200, { ok: true });
+}
+
+/* ---------- Notifications ---------- */
+
+const push = require('./lib/push').create({ dataDir: DATA_DIR });
+const pushLimit = limiter(30, 10 * 60 * 1000);
+
+async function apiPushSubscribe(req, res) {
+  if (!pushLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
+  if (!originOk(req)) return json(res, 403, { error: 'Origine refusée.' });
+  const body = await readBody(req);
+  const userId = await userFromBody(body);
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  const sub = body && body.sub;
+  const keys = sub && sub.keys;
+  const b64u = /^[A-Za-z0-9_-]{8,200}$/;
+  if (!sub || !push.validEndpoint(sub.endpoint) || !keys || !b64u.test(keys.p256dh || '') || !b64u.test(keys.auth || '')) {
+    return json(res, 400, { error: 'Ce navigateur ne gère pas les notifications.' });
+  }
+  push.setSiteOrigin(req.headers.origin);
+  const wantsMessages = body.messages !== false;
+  const wantsWaiting = body.waiting === true;
+  if (!wantsMessages && !wantsWaiting) {
+    await db.deletePushSub(sub.endpoint, userId);
+    return json(res, 200, { ok: true, messages: false, waiting: false });
+  }
+  await db.savePushSub({ endpoint: sub.endpoint, userId, p256dh: keys.p256dh, auth: keys.auth, wantsMessages, wantsWaiting });
+  json(res, 200, { ok: true, messages: wantsMessages, waiting: wantsWaiting });
+}
+
+async function apiPushUnsubscribe(req, res) {
+  const body = await readBody(req);
+  const userId = await userFromBody(body);
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  if (body && typeof body.endpoint === 'string') await db.deletePushSub(body.endpoint, userId);
+  json(res, 200, { ok: true });
+}
+
+/** Envoie à tous les téléphones d'un compte qui veulent ce type de notification. */
+async function notifyUser(userId, kind, payload, opts) {
+  if (!userId) return;
+  const subs = await db.pushSubsOf(userId);
+  for (const sub of subs) {
+    if (kind === 'message' && !sub.wantsMessages) continue;
+    const r = await push.send(sub, payload, opts);
+    if (r === 'gone') await db.deletePushSub(sub.endpoint);
+  }
+}
+
+/** Nouveau message pendant que l'autre n'a pas Disso sous les yeux. Jamais le contenu. */
+function notifyMessage(room, toRole, kind) {
+  const now = Date.now();
+  room.notified = room.notified || {};
+  if (room.notified[toRole] && now - room.notified[toRole] < 20000) return;
+  const seat = toRole === 'speak' ? room.speaker : room.listener;
+  const away = !!room.away[toRole];
+  const hidden = !!(seat && seat.c && seat.c.hidden);
+  if (!away && !hidden) return;
+  room.notified[toRole] = now;
+  const from = toRole === 'speak' ? room.listener : room.speaker;
+  const who = (from && from.c && from.c.pseudo) || 'Quelqu\'un';
+  const userId = toRole === 'speak' ? room.speakerId : room.listenerId;
+  notifyUser(userId, 'message', {
+    title: 'Disso',
+    body: kind === 'voice' ? `${who} t'a envoyé un vocal.` : `${who} t'a écrit.`,
+    tag: 'disso-chat',
+  }, { ttl: 60, urgency: 'high', topic: 'chat' }).catch((e) => console.error('notification', e.message));
+}
+
+/** Quelqu'un attend depuis une minute sans écouteur : on prévient des écouteurs volontaires. */
+const WAIT_ALERT_MS = Number(process.env.WAIT_ALERT_MS || 60000);
+const ALERT_EVERY_MS = 30 * 60 * 1000;
+async function alertListeners() {
+  if (listenQueue.length) return;
+  const now = Date.now();
+  const waiting = speakQueue.filter((w) => w.c && w.c.state === 'queued' && !w.c.alerted && now - (w.c.queuedAt || now) >= WAIT_ALERT_MS);
+  if (!waiting.length) return;
+  for (const w of waiting) w.c.alerted = true;
+  const online = new Set();
+  for (const ws of wss.clients) if (ws.c && ws.c.userId && !ws.c.hidden) online.add(ws.c.userId);
+  const exclude = new Set(waiting.map((w) => w.c.userId));
+  const targets = (await db.waitingAlertTargets(now - ALERT_EVERY_MS, 40)).filter((t) => !online.has(t.userId) && !exclude.has(t.userId));
+  const chosen = [];
+  for (const t of targets) {
+    if (chosen.length >= 15) break;
+    const created = await db.userCreated(t.userId);
+    if (LISTEN_AFTER_MS > 0 && created && now - created < LISTEN_AFTER_MS) continue;
+    if (isBanned(await db.rating(t.userId))) continue;
+    chosen.push(t);
+  }
+  if (!chosen.length) return;
+  await db.markAlerted(chosen.map((t) => t.endpoint));
+  for (const t of chosen) {
+    const r = await push.send(t, { title: 'Disso', body: 'Quelqu\'un a besoin d\'être écouté. Tu as un moment ?', tag: 'disso-wait', url: '/?ecouter' }, { ttl: 300, urgency: 'high', topic: 'wait' });
+    if (r === 'gone') await db.deletePushSub(t.endpoint);
+  }
+}
+
 /** Nouveau code : l'ancien ne marche plus. Sert aussi aux comptes créés avant les codes. */
 async function apiAccountRotate(req, res) {
   const body = await readBody(req);
@@ -852,7 +957,7 @@ async function accountStats() {
 }
 
 async function adminUsers() {
-  const [users, ratings, reports, withKey] = await Promise.all([db.listUsers(), db.flaggedRatings(), db.listReports(), db.passkeyUsers()]);
+  const [users, ratings, reports, withKey, push] = await Promise.all([db.listUsers(), db.flaggedRatings(), db.listReports(), db.passkeyUsers(), db.pushStats()]);
   const byUser = new Map(ratings.map((r) => [r.user_id, r]));
   const reportsOf = new Map();
   for (const r of reports) {
@@ -869,6 +974,7 @@ async function adminUsers() {
     if (ws.c.state === 'chat') inChat.add(ws.c.userId);
   }
   return {
+    push,
     users: users.map((u) => {
       const r = byUser.get(u.id);
       const row = r ? { count: num(r.count), sum: num(r.sum), judged: num(r.judged) } : null;
@@ -877,6 +983,7 @@ async function adminUsers() {
         ref: String(u.id).slice(0, 8),
         phone: null,
         passkey: withKey.has(u.id),
+        trained: !!u.trainedAt,
         created: u.created,
         lastSeen: u.lastSeen,
         lastChat: u.lastChat,
@@ -1102,6 +1209,10 @@ async function onRequest(req, res) {
     if (urlPath === '/api/account/create' && req.method === 'POST') return await apiAccountCreate(req, res);
     if (urlPath === '/api/account/recover' && req.method === 'POST') return await apiAccountRecover(req, res);
     if (urlPath === '/api/account/rotate' && req.method === 'POST') return await apiAccountRotate(req, res);
+    if (urlPath === '/api/listener/trained' && req.method === 'POST') return await apiListenerTrained(req, res);
+    if (urlPath === '/api/push/key' && req.method === 'GET') return json(res, 200, { key: push.publicKey });
+    if (urlPath === '/api/push/subscribe' && req.method === 'POST') return await apiPushSubscribe(req, res);
+    if (urlPath === '/api/push/unsubscribe' && req.method === 'POST') return await apiPushUnsubscribe(req, res);
     if (urlPath === '/api/passkey/register/options' && req.method === 'POST') return await apiPasskeyRegisterOptions(req, res);
     if (urlPath === '/api/passkey/register/verify' && req.method === 'POST') return await apiPasskeyRegisterVerify(req, res);
     if (urlPath === '/api/passkey/login/options' && req.method === 'POST') return await apiPasskeyLoginOptions(req, res);
@@ -1214,6 +1325,10 @@ async function join(ws, role) {
     send(ws, { t: 'error', code: 'banned' });
     return;
   }
+  if (role === 'listen' && !(await db.isTrained(c.userId))) {
+    send(ws, { t: 'error', code: 'untrained' });
+    return;
+  }
   if (role === 'listen' && LISTEN_AFTER_MS > 0) {
     const created = await db.userCreated(c.userId);
     if (created && Date.now() - created < LISTEN_AFTER_MS) {
@@ -1229,6 +1344,7 @@ async function join(ws, role) {
   const partner = pullPartner(others, c.userId);
   c.queuedAt = Date.now();
   c.queuedRole = role;
+  c.alerted = false;
   if (partner) {
     if (role === 'speak') createRoom(ws, partner);
     else createRoom(partner, ws);
@@ -1276,7 +1392,7 @@ function createRoom(speaker, listener) {
   }
   count('conversations');
   db.bumpHour(new Date().getUTCHours()).catch((e) => console.error('heure', e.message));
-  send(speaker, { t: 'matched', role: 'speak', me: speaker.c.pseudo, partner: listener.c.pseudo });
+  send(speaker, { t: 'matched', role: 'speak', me: speaker.c.pseudo, partner: listener.c.pseudo, trained: true });
   send(listener, { t: 'matched', role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo });
 }
 
@@ -1430,6 +1546,7 @@ async function onMessage(ws, raw, isBinary) {
       send(ws, {
         inChat: c.state === 'chat',
         canListen: !isBanned(await db.rating(userId)),
+        trained: await db.isTrained(userId),
         blocked: await db.isBlocked(userId),
         inactivityMs: INACTIVITY_MS,
         maxVoiceSeconds: MAX_VOICE_SECONDS,
@@ -1442,6 +1559,9 @@ async function onMessage(ws, raw, isBinary) {
     }
     case 'join':
       await join(ws, m.role);
+      break;
+    case 'vis':
+      c.hidden = m.hidden === true;
       break;
     case 'cancel':
       if (c.state === 'queued') {
@@ -1488,6 +1608,7 @@ async function onMessage(ws, raw, isBinary) {
       remember(room, { id, from: c.role, k: 't', text });
       send(ws, { t: 'msg', id, mine: true, text });
       send(partnerOf(ws), { t: 'msg', id, mine: false, text });
+      notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'text');
       break;
     }
     case 'voice': {
@@ -1509,6 +1630,7 @@ async function onMessage(ws, raw, isBinary) {
       remember(room, { id, from: c.role, k: 'v', mime, data, dur, listened: false });
       send(partnerOf(ws), { t: 'voice', id, mime, data, dur });
       send(ws, { t: 'voiceSent', id, dur });
+      notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'voice');
       break;
     }
     case 'listened':
@@ -1604,6 +1726,11 @@ setInterval(() => {
     ws.ping();
   }
 }, 30_000);
+
+// Quelqu'un attend sans écouteur : on prévient des écouteurs volontaires (vérifié toutes les 15 s).
+setInterval(() => {
+  alertListeners().catch((e) => console.error('alerte écouteurs', e.message));
+}, 15000).unref();
 
 setInterval(() => {
   db.purgeOtp(Date.now() - 24 * 60 * 60 * 1000).catch((e) => console.error('otp', e.message));

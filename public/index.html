@@ -167,6 +167,15 @@
         <p class="note warn" id="blocked-note" hidden>
           Ton compte est suspendu : tu ne peux plus parler ni écouter sur Disso.
         </p>
+        <div class="install-card" id="install-card" hidden>
+          <span class="install-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 8v6.2M9.4 11.6 12 14.2l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.6 18.2h2.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+          <div class="install-text">
+            <b>Installer Disso</b>
+            <span>Comme une vraie app.</span>
+          </div>
+          <button class="btn ghost small" id="btn-install" type="button">Ajouter</button>
+          <button class="install-x" id="btn-install-x" type="button" aria-label="Plus tard"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        </div>
         <p class="note warn" id="ban-note" hidden>
           Tu ne peux plus écouter : plusieurs personnes se sont senties jugées.
           Tu peux toujours venir parler.
@@ -175,6 +184,7 @@
       <p class="note center">On ne juge pas. On ne demande pas qui tu es.</p>
       <p class="home-links">
         <button class="text-btn" id="btn-mycode" type="button">Mon code</button>
+        <button class="text-btn" id="btn-notif" type="button">Notifications</button>
         <button class="text-btn" id="btn-logout" type="button">Se déconnecter</button>
         <button class="text-btn" id="btn-delete" type="button">Supprimer mon compte</button>
         <a class="fine-link" href="/confidentialite.html">Confidentialité</a>
@@ -195,6 +205,11 @@
         <h2 id="wait-title"></h2>
         <p class="note" id="wait-sub"></p>
         <p class="wait-tip" id="wait-tip" aria-live="polite"></p>
+        <div class="notif-nudge" id="notif-nudge" hidden>
+          <span class="notif-nudge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.8H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+          <span>Être prévenu·e d'un message quand Disso est fermé</span>
+          <button class="btn ghost small" id="btn-nudge-on" type="button">Activer</button>
+        </div>
       </div>
       <button class="btn ghost block" id="btn-cancel" type="button">Annuler</button>
     </section>
@@ -362,6 +377,68 @@
           <button class="btn ghost block" id="ask-cancel" type="button" data-cancel></button>
         </div>
         <p class="ask-note" id="ask-note" hidden>En continuant, tu acceptes les deux règles. <a class="fine-link" href="/confidentialite.html">Confidentialité</a></p>
+      </div>
+    </div>
+
+    <!-- Ajouter à l'écran d'accueil -->
+    <div class="sheet-wrap ask-wrap" id="install-sheet" hidden>
+      <div class="sheet-backdrop" data-close></div>
+      <div class="sheet ask info-sheet" role="dialog" aria-modal="true" aria-labelledby="install-title">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <div class="sheet-head"><h2 id="install-title">Ajouter Disso</h2><button class="sheet-close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+        <ol class="steps" id="install-ios">
+          <li>Dans Safari, touche le bouton Partager <svg class="inline-ico" viewBox="0 0 20 20" aria-label="Partager" role="img"><path d="M10 12.5V3M6.8 6.2 10 3l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 9H5.3A1.3 1.3 0 0 0 4 10.3v5.4A1.3 1.3 0 0 0 5.3 17h9.4a1.3 1.3 0 0 0 1.3-1.3v-5.4A1.3 1.3 0 0 0 14.7 9h-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> en bas de l'écran.</li>
+          <li>Fais défiler et choisis « Sur l'écran d'accueil ».</li>
+          <li>Touche « Ajouter ». Disso apparaît avec tes autres apps.</li>
+        </ol>
+        <ol class="steps" id="install-android" hidden>
+          <li>Touche le menu ⋮ en haut à droite du navigateur.</li>
+          <li>Choisis « Installer l'application » ou « Ajouter à l'écran d'accueil ».</li>
+          <li>Confirme. Disso apparaît avec tes autres apps.</li>
+        </ol>
+        <p class="sheet-note">Ouvre ensuite Disso depuis son icône : ton compte y reste, et tu peux recevoir les notifications.</p>
+        <button class="btn block" type="button" data-close>J'ai compris</button>
+      </div>
+    </div>
+
+    <!-- Formation des écouteurs -->
+    <div class="sheet-wrap ask-wrap" id="train-sheet" hidden>
+      <div class="sheet-backdrop" data-close></div>
+      <div class="sheet ask info-sheet train" role="dialog" aria-modal="true" aria-labelledby="train-title">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <div class="sheet-head"><h2 id="train-title">Avant d'écouter</h2><button class="sheet-close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+        <div class="train-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="train-slides" aria-live="polite">
+          <section class="train-slide"><span class="train-step">1 sur 5</span><h3>Écouter, c'est d'abord se taire</h3><p>Laisse la personne aller au bout de ce qu'elle dit. Les silences sont normaux : ne te presse pas de les remplir.</p></section>
+          <section class="train-slide" hidden><span class="train-step">2 sur 5</span><h3>On ne juge pas</h3><p>Pas de morale, pas de « tu aurais dû ». Même si tu ne fais pas les mêmes choix, la personne a besoin d'être entendue, pas corrigée.</p></section>
+          <section class="train-slide" hidden><span class="train-step">3 sur 5</span><h3>Des questions plutôt que des conseils</h3><p>« Comment tu te sens ? », « Qu'est-ce qui est le plus dur pour toi ? ». Aide la personne à trouver ses mots ; ne décide pas pour elle.</p></section>
+          <section class="train-slide" hidden><span class="train-step">4 sur 5</span><h3>L'anonymat est sacré</h3><p>Ne demande jamais un nom, un numéro, un quartier ni un réseau. Ne cherche pas à savoir qui est la personne, et ne raconte pas sa conversation ailleurs.</p></section>
+          <section class="train-slide" hidden><span class="train-step">5 sur 5</span><h3>Si la personne est en danger</h3><p>Si elle parle de se faire du mal, prends-la au sérieux. Reste avec elle, encourage-la à appeler les urgences ou un proche de confiance. Si c'est trop lourd pour toi, tu peux terminer et signaler.</p></section>
+        </div>
+        <div class="train-actions">
+          <button class="btn ghost" id="train-prev" type="button">Retour</button>
+          <button class="btn" id="train-next" type="button">Suivant</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Réglage des notifications -->
+    <div class="sheet-wrap ask-wrap" id="notif-sheet" hidden>
+      <div class="sheet-backdrop" data-close></div>
+      <div class="sheet ask info-sheet" role="dialog" aria-modal="true" aria-labelledby="notif-title">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <div class="sheet-head"><h2 id="notif-title">Notifications</h2><button class="sheet-close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+        <p class="sheet-note" id="notif-why"></p>
+        <label class="switch-row">
+          <span><b>Messages reçus</b><small>Quand on t'écrit et que Disso n'est pas ouvert. Jamais le contenu du message.</small></span>
+          <input type="checkbox" class="switch" id="notif-messages">
+        </label>
+        <label class="switch-row">
+          <span><b>Quelqu'un attend une écoute</b><small>Pour les écouteurs. Au plus une fois toutes les 30 minutes.</small></span>
+          <input type="checkbox" class="switch" id="notif-waiting">
+        </label>
+        <button class="btn ghost block" id="notif-install" type="button" hidden>Ajouter Disso à l'écran d'accueil</button>
+        <button class="btn block" type="button" data-close>Fermer</button>
       </div>
     </div>
 

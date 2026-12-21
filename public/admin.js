@@ -535,7 +535,8 @@
       const r = await api('/api/admin/users');
       accounts = r.users;
       const keys = accounts.filter((u) => u.passkey).length;
-      set('#a-total-sub', `sans nom ni numéro · ${n(keys)} protégé${keys > 1 ? 's' : ''} par une clé`);
+      const p = r.push || { trained: 0, devices: 0, waiting: 0 };
+      set('#a-total-sub', `${n(keys)} protégé${keys > 1 ? 's' : ''} par une clé · ${n(p.trained)} écouteur${p.trained > 1 ? 's' : ''} formé${p.trained > 1 ? 's' : ''} · ${n(p.devices)} téléphone${p.devices > 1 ? 's' : ''} avec notifications (${n(p.waiting)} pour l'attente)`);
       renderAccounts();
     } catch (err) {
       toast(err.message);
@@ -720,6 +721,7 @@
       set('#d-judged', user.judged ? `${n(user.judged)} personne${user.judged > 1 ? 's' : ''}` : 'personne');
       set('#d-contacts', user.contactAttempts ? n(user.contactAttempts) : 'aucun');
       set('#d-passkey', user.passkey ? 'oui, protégé par un téléphone' : 'non, code seulement');
+      set('#d-trained', user.trained ? 'oui' : 'non');
       set('#d-reports', user.reports ? `${n(user.reports)}${user.openReports ? ` · ${n(user.openReports)} à traiter` : ''}` : 'aucun');
       drawAccDays(days);
       $('#block-form').hidden = user.blocked;

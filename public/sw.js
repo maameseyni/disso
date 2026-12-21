@@ -3,7 +3,7 @@
  * même avec un réseau faible. Les discussions ne passent JAMAIS par ce cache
  * (elles passent par la WebSocket, que le service worker ne voit pas).
  */
-const CACHE = 'disso-v124';
+const CACHE = 'disso-v128';
 const SHELL = [
   '/',
   '/index.html',
@@ -53,5 +53,43 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(req).then((hit) => hit || caches.match('/index.html')))
+  );
+});
+
+/* ---------- Notifications ---------- */
+// Le serveur n'envoie jamais le contenu d'un message : seulement « X t'a écrit » ou « Quelqu'un attend ».
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const title = typeof data.title === 'string' ? data.title : 'Disso';
+  const body = typeof data.body === 'string' ? data.body : 'Tu as du nouveau sur Disso.';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      // L'app est déjà ouverte et visible : pas besoin de notification.
+      if (data.tag === 'disso-chat' && wins.some((w) => w.visibilityState === 'visible' && w.focused)) return undefined;
+      return self.registration.showNotification(title, {
+        body,
+        tag: data.tag || 'disso',
+        renotify: true,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
+      });
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      if (win) {
+        if (url !== '/') win.postMessage({ t: 'open', url });
+        return win.focus();
+      }
+      return self.clients.openWindow(url);
+    })
   );
 });

@@ -138,6 +138,9 @@
       case 'welcome':
         S.inactivityMs = m.inactivityMs || S.inactivityMs;
         S.canListen = !!m.canListen;
+        S.trained = !!m.trained;
+        sendVisibility();
+        if (S.openListen) { S.openListen = false; setTimeout(() => startListening(), 300); }
         S.blocked = !!m.blocked;
         S.stats = { listeners: m.listeners || 0, speakers: m.speakers || 0, online: m.online || 0, chats: m.chats || 0 };
         renderStats();
@@ -222,6 +225,10 @@
           show('home');
           const h = Math.max(1, Math.ceil((m.at - Date.now()) / 3600000));
           toast(`Pour protéger ceux qui parlent, un nouveau compte peut écouter après 24 h. Encore ${h} h. Tu peux déjà parler.`);
+        } else if (m.code === 'untrained') {
+          S.trained = false;
+          show('home');
+          openTraining();
         } else if (m.code === 'banned') {
           S.canListen = false;
           renderBan();
@@ -470,7 +477,7 @@
     const box = $('#match');
     const scene = $('#match-scene');
     $('#match-title').textContent = m.role === 'speak' ? `${m.partner} est là pour t'écouter` : `${m.partner} a besoin de parler`;
-    $('#match-sub').textContent = m.role === 'speak' ? 'Prends ton temps.' : 'Écoute, sans juger.';
+    $('#match-sub').textContent = m.role === 'speak' ? (m.trained ? 'Prends ton temps. Ton écouteur a suivi la formation Disso.' : 'Prends ton temps.') : 'Écoute, sans juger.';
     setScene(scene, m.role, true);
     // Relancer les animations à chaque rencontre
     box.hidden = true;
@@ -1473,6 +1480,7 @@
       localStorage.removeItem('sutura.token');
       localStorage.removeItem('disso.code');
       localStorage.removeItem('disso.passkey');
+      localStorage.removeItem('disso.notif');
     } catch { /* rien */ }
   }
 
@@ -1481,6 +1489,14 @@
     S.leaving = true;
     forgetAccount();
     if (token) {
+      try {
+        const reg = pushSupported ? await navigator.serviceWorker.getRegistration() : null;
+        const sub = reg ? await reg.pushManager.getSubscription() : null;
+        if (sub) {
+          await postJson('/api/push/unsubscribe', { token, endpoint: sub.endpoint }).catch(() => {});
+          await sub.unsubscribe().catch(() => {});
+        }
+      } catch { /* rien */ }
       try { await postJson('/api/logout', { token }); } catch { /* on sort quand même */ }
     }
     const ws = S.ws;
@@ -1598,9 +1614,209 @@
     }
   });
   $('#btn-speak').addEventListener('click', () => send({ t: 'join', role: 'speak' }));
-  $('#btn-listen').addEventListener('click', () => send({ t: 'join', role: 'listen' }));
+  $('#btn-listen').addEventListener('click', () => startListening());
   $('#btn-cancel').addEventListener('click', () => send({ t: 'cancel' }));
   $('#btn-again').addEventListener('click', () => show('home'));
+
+  /* ---------- Petites feuilles (installation, formation, notifications) ---------- */
+
+  function openSheet(el) {
+    el.hidden = false;
+    el.classList.remove('closing');
+    const f = el.querySelector('button:not([hidden]), input');
+    if (f) f.focus();
+  }
+  function closeSheetEl(el) {
+    if (el.hidden || el.classList.contains('closing')) return;
+    el.classList.add('closing');
+    setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
+  }
+  ['#install-sheet', '#train-sheet', '#notif-sheet'].forEach((sel) => {
+    const el = $(sel);
+    el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeSheetEl(el)));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    ['#install-sheet', '#train-sheet', '#notif-sheet'].forEach((sel) => closeSheetEl($(sel)));
+  });
+
+  /* ---------- Ajouter à l'écran d'accueil ---------- */
+
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let installEvent = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvent = e;
+    renderInstall();
+  });
+  window.addEventListener('appinstalled', () => { installEvent = null; renderInstall(); });
+  function renderInstall() {
+    const later = Number(store.get('disso.installLater', '0'));
+    const mobile = isIos || /android/i.test(navigator.userAgent) || installEvent;
+    $('#install-card').hidden = isStandalone() || !mobile || Date.now() < later;
+  }
+  async function installApp() {
+    if (installEvent) {
+      const ev = installEvent;
+      installEvent = null;
+      ev.prompt();
+      try { await ev.userChoice; } catch { /* rien */ }
+      renderInstall();
+      return;
+    }
+    $('#install-ios').hidden = !isIos;
+    $('#install-android').hidden = isIos;
+    openSheet($('#install-sheet'));
+  }
+  $('#btn-install').addEventListener('click', installApp);
+  $('#btn-install-x').addEventListener('click', () => {
+    store.set('disso.installLater', String(Date.now() + 14 * 24 * 3600 * 1000));
+    renderInstall();
+  });
+
+  /* ---------- Formation des écouteurs ---------- */
+
+  let trainAt = 0;
+  const slides = () => [...document.querySelectorAll('#train-sheet .train-slide')];
+  function renderTraining() {
+    slides().forEach((s, i) => (s.hidden = i !== trainAt));
+    document.querySelectorAll('#train-sheet .train-dots i').forEach((d, i) => d.classList.toggle('on', i <= trainAt));
+    $('#train-prev').hidden = trainAt === 0;
+    $('#train-next').textContent = trainAt === slides().length - 1 ? "Je m'engage" : 'Suivant';
+  }
+  function openTraining() {
+    trainAt = 0;
+    renderTraining();
+    openSheet($('#train-sheet'));
+  }
+  $('#train-prev').addEventListener('click', () => { if (trainAt > 0) { trainAt -= 1; renderTraining(); } });
+  $('#train-next').addEventListener('click', async () => {
+    if (trainAt < slides().length - 1) { trainAt += 1; renderTraining(); return; }
+    const btn = $('#train-next');
+    btn.disabled = true;
+    try {
+      await postJson('/api/listener/trained', { token: S.token });
+      S.trained = true;
+      closeSheetEl($('#train-sheet'));
+      toast('Merci. Tu fais maintenant partie des écouteurs Disso.');
+      await new Promise((r) => setTimeout(r, 250));
+      if (pushReady() && !notifPrefs().waiting) {
+        const yes = await ask({
+          title: "Être prévenu·e quand quelqu'un attend ?",
+          text: "Disso peut t'envoyer une notification quand quelqu'un attend une écoute, au plus une fois toutes les 30 minutes.",
+          ok: 'Oui, préviens-moi',
+          cancel: 'Plus tard',
+        });
+        if (yes) await setNotif({ waiting: true, messages: true });
+      }
+      send({ t: 'join', role: 'listen' });
+    } catch (err) {
+      toast(netError(err));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  function startListening() {
+    if (!S.trained) { openTraining(); return; }
+    send({ t: 'join', role: 'listen' });
+  }
+
+  /* ---------- Notifications ---------- */
+
+  const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  // Sur iPhone, les notifications ne marchent que si Disso est ajouté à l'écran d'accueil.
+  const pushReady = () => pushSupported && (!isIos || isStandalone()) && Notification.permission !== 'denied';
+  const notifPrefs = () => { try { return JSON.parse(store.get('disso.notif', '{}')) || {}; } catch { return {}; } };
+  let pushKey = null;
+  async function getPushKey() {
+    if (pushKey) return pushKey;
+    const r = await fetch('/api/push/key');
+    pushKey = (await r.json()).key;
+    return pushKey;
+  }
+  if (pushSupported) getPushKey().catch(() => {});
+
+  /** Active ou coupe un type de notification. La demande d'autorisation part tout de suite (geste). */
+  async function setNotif(change) {
+    const next = { ...{ messages: false, waiting: false }, ...notifPrefs(), ...change };
+    const wantsAny = next.messages || next.waiting;
+    try {
+      if (wantsAny) {
+        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+        if (perm !== 'granted') {
+          toast(perm === 'denied' ? 'Les notifications sont bloquées pour Disso dans les réglages du téléphone.' : 'Notifications non activées.');
+          renderNotif();
+          return false;
+        }
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub && wantsAny) {
+        const key = await getPushKey();
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(key) });
+      }
+      if (sub) {
+        const j = sub.toJSON();
+        await postJson('/api/push/subscribe', { token: S.token, sub: { endpoint: j.endpoint, keys: j.keys }, messages: next.messages, waiting: next.waiting });
+        if (!wantsAny) await sub.unsubscribe().catch(() => {});
+      }
+      store.set('disso.notif', JSON.stringify(next));
+      renderNotif();
+      return true;
+    } catch (err) {
+      toast(netError(err));
+      renderNotif();
+      return false;
+    }
+  }
+  function renderNotif() {
+    const p = notifPrefs();
+    const granted = pushSupported && Notification.permission === 'granted';
+    $('#notif-messages').checked = !!(p.messages && granted);
+    $('#notif-waiting').checked = !!(p.waiting && granted);
+    const needInstall = pushSupported && isIos && !isStandalone();
+    const off = !pushSupported || needInstall || (pushSupported && Notification.permission === 'denied');
+    $('#notif-messages').disabled = off;
+    $('#notif-waiting').disabled = off;
+    $('#notif-install').hidden = !needInstall;
+    $('#notif-why').textContent = !pushSupported
+      ? 'Ce navigateur ne gère pas les notifications.'
+      : needInstall
+        ? "Sur iPhone, ajoute d'abord Disso à ton écran d'accueil, puis ouvre-le depuis son icône."
+        : Notification.permission === 'denied'
+          ? 'Les notifications sont bloquées pour Disso. Autorise-les dans les réglages du téléphone.'
+          : "Disso ne montre jamais le contenu d'un message dans une notification.";
+    $('#notif-nudge').hidden = !pushReady() || !!p.messages || store.get('disso.nudgeOff', '') === '1';
+  }
+  $('#btn-notif').addEventListener('click', () => { renderNotif(); openSheet($('#notif-sheet')); });
+  $('#notif-messages').addEventListener('change', (e) => setNotif({ messages: e.target.checked }));
+  $('#notif-waiting').addEventListener('change', (e) => setNotif({ waiting: e.target.checked }));
+  $('#notif-install').addEventListener('click', () => { closeSheetEl($('#notif-sheet')); setTimeout(installApp, 200); });
+  $('#btn-nudge-on').addEventListener('click', async () => {
+    const ok = await setNotif({ messages: true });
+    if (ok) toast('Tu seras prévenu·e si on t\'écrit pendant que Disso est fermé.');
+    else store.set('disso.nudgeOff', '1');
+    renderNotif();
+  });
+
+  /* Le serveur sait si Disso est sous tes yeux, pour ne prévenir que si besoin. */
+  function sendVisibility() {
+    if (S.ws && S.ws.readyState === 1) send({ t: 'vis', hidden: document.visibilityState !== 'visible' });
+  }
+  document.addEventListener('visibilitychange', sendVisibility);
+  window.addEventListener('pagehide', sendVisibility);
+
+  // Toucher une notification « quelqu'un attend » ouvre l'écoute.
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.t === 'open' && String(e.data.url).includes('ecouter') && S.token && S.screen === 'home') startListening();
+    });
+  }
+  if (/[?&]ecouter\b/.test(location.search)) {
+    S.openListen = true;
+    history.replaceState(null, '', '/');
+  }
 
   /* ---------- Démarrage ---------- */
 
@@ -1617,6 +1833,8 @@
   window.SuturaTheme.refresh();
 
   renderStats();
+  renderInstall();
+  renderNotif();
   if (store.get('sutura.charter', '') === '1' && store.get('sutura.age', '') === '1') goHome();
   else show('charter');
 
