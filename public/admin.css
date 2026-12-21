@@ -212,8 +212,8 @@ body.admin {
 .acc-table .num { text-align: right; }
 .acc-table td:last-child { text-align: left; }
 .acc-table tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
-.phone { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; }
-.phone b { font-weight: 600; letter-spacing: .01em; }
+.acc-name { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; }
+.acc-name b { font-weight: 600; letter-spacing: .01em; }
 .on-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
 .on-dot.chat { background: var(--accent); }
 .on-dot.off { background: var(--line); }

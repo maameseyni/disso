@@ -10,13 +10,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
-const { checkText } = require('./public/filter.js');
+const { checkText, checkWithHistory } = require('./public/filter.js');
 const { load: loadEnv, assertProduction } = require('./lib/env');
-const { normalizePhone } = require('./lib/phone');
 const { pullPartner } = require('./lib/queue');
 const { isBanned } = require('./lib/moderation');
-const { sendSms, codeMessage } = require('./lib/sms');
 
 loadEnv();
 assertProduction();
@@ -26,7 +25,8 @@ const db = createDb();
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const DATA_DIR = path.join(__dirname, 'data');
+const SERVER_STARTED = Date.now();
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 
 const INACTIVITY_MS = Number(process.env.INACTIVITY_MS) || 10 * 60 * 1000;
 const RESUME_MS = Number(process.env.RESUME_MS) || 45 * 1000;
@@ -38,8 +38,6 @@ const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 15;
 const RATING_TTL_MS = 30 * 60 * 1000;
 const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
-const OTP_TTL_MS = 5 * 60 * 1000;
-const OTP_HOUR_MAX = 5;
 
 const MAX_CLIENTS = Number(process.env.MAX_CLIENTS) || 2000;
 const MAX_PER_IP = Number(process.env.MAX_PER_IP) || 8;
@@ -65,8 +63,6 @@ const STAT_FIELDS = {
   ended: 'ended',
   inactive: 'inactive',
   duration: 'duration',
-  otpStarted: 'otp_started',
-  otpVerified: 'otp_verified',
   logins: 'logins',
 };
 
@@ -76,7 +72,7 @@ function loadSecret() {
   if (process.env.PHONE_HMAC_KEY) {
     const buf = Buffer.from(process.env.PHONE_HMAC_KEY, 'base64');
     if (buf.length < 32) {
-      console.error('PHONE_HMAC_KEY doit être au moins 32 octets, encodés en base64.');
+      console.error('PHONE_HMAC_KEY (clé des empreintes de codes) doit faire au moins 32 octets, encodés en base64.');
       process.exit(1);
     }
     return buf;
@@ -98,27 +94,6 @@ function loadSecret() {
 }
 
 const SECRET = loadSecret();
-
-// Le numéro est chiffré (AES-256-GCM) avec une clé tirée du secret du serveur.
-// La base seule ne permet pas de le lire ; seule l'administration le déchiffre.
-const PHONE_KEY = crypto.createHmac('sha256', SECRET).update('disso:phone-encryption:v1').digest();
-function encryptPhone(phone) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', PHONE_KEY, iv);
-  const ct = Buffer.concat([cipher.update(String(phone), 'utf8'), cipher.final()]);
-  return 'v1:' + Buffer.concat([iv, cipher.getAuthTag(), ct]).toString('base64');
-}
-function decryptPhone(enc) {
-  if (typeof enc !== 'string' || !enc.startsWith('v1:')) return null;
-  try {
-    const buf = Buffer.from(enc.slice(3), 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', PHONE_KEY, buf.subarray(0, 12));
-    decipher.setAuthTag(buf.subarray(12, 28));
-    return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8');
-  } catch {
-    return null;
-  }
-}
 
 function loadAdminPassword() {
   if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD;
@@ -157,7 +132,6 @@ const accountCodeHash = (s) => crypto.createHmac('sha256', SECRET).update('disso
 // Délai avant de pouvoir écouter avec un nouveau compte (0 = tout de suite). Réglable avec LISTEN_AFTER_MS.
 const LISTEN_AFTER_MS = process.env.LISTEN_AFTER_MS !== undefined ? Number(process.env.LISTEN_AFTER_MS) : 0;
 
-const phoneFingerprint = (e164) => crypto.createHmac('sha256', SECRET).update(e164).digest('hex');
 const safeEqual = (a, b) => {
   const x = Buffer.from(sha256(String(a)));
   const y = Buffer.from(sha256(String(b)));
@@ -230,6 +204,38 @@ if (process.env.TRUST_PROXY === '1') {
   SECURITY_HEADERS['Strict-Transport-Security'] = 'max-age=15552000';
 }
 
+// Fichiers de l'app : compressés une fois (brotli ou gzip), avec un ETag pour ne rien
+// retélécharger quand rien n'a changé. Les polices ne changent jamais de contenu sous le même nom :
+// le téléphone les garde un an. Les icônes, une semaine. Le reste est revérifié à chaque visite.
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.webmanifest', '.json', '.svg']);
+const staticCache = new Map();
+
+function cacheControl(urlPath) {
+  if (urlPath.startsWith('/fonts/')) return 'public, max-age=31536000, immutable';
+  if (urlPath.startsWith('/icons/')) return 'public, max-age=604800';
+  return 'no-cache';
+}
+
+function loadStatic(file, stat) {
+  const hit = staticCache.get(file);
+  if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit;
+  const raw = fs.readFileSync(file);
+  const entry = {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    raw,
+    etag: '"' + crypto.createHash('sha256').update(raw).digest('base64url').slice(0, 22) + '"',
+    br: null,
+    gz: null,
+  };
+  if (COMPRESSIBLE.has(path.extname(file)) && raw.length > 600) {
+    entry.br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
+    entry.gz = zlib.gzipSync(raw, { level: 9 });
+  }
+  staticCache.set(file, entry);
+  return entry;
+}
+
 function serveStatic(req, res, urlPath) {
   if (urlPath === '/') urlPath = '/index.html';
   if (urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html';
@@ -238,19 +244,40 @@ function serveStatic(req, res, urlPath) {
     res.writeHead(404).end();
     return;
   }
-  fs.readFile(file, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
-      res.end('Introuvable');
-      return;
-    }
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-      ...SECURITY_HEADERS,
-    });
-    res.end(data);
-  });
+  let entry;
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile()) throw new Error('dossier');
+    entry = loadStatic(file, stat);
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
+    res.end('Introuvable');
+    return;
+  }
+  const headers = {
+    'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+    'Cache-Control': cacheControl(urlPath),
+    ETag: entry.etag,
+    Vary: 'Accept-Encoding',
+    ...SECURITY_HEADERS,
+  };
+  if (req.headers['if-none-match'] === entry.etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  const accept = String(req.headers['accept-encoding'] || '');
+  let body = entry.raw;
+  if (entry.br && /\bbr\b/.test(accept)) {
+    body = entry.br;
+    headers['Content-Encoding'] = 'br';
+  } else if (entry.gz && /\bgzip\b/.test(accept)) {
+    body = entry.gz;
+    headers['Content-Encoding'] = 'gzip';
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
 }
 
 function json(res, status, obj) {
@@ -300,7 +327,7 @@ function limiter(max, windowMs) {
     return h.n <= max;
   };
 }
-const createLimit = limiter(6, 60 * 60 * 1000);
+const createLimit = limiter(Number(process.env.CREATE_LIMIT) || 6, 60 * 60 * 1000);
 const recoverLimit = limiter(10, 10 * 60 * 1000);
 const adminLimit = limiter(8, 10 * 60 * 1000);
 
@@ -324,7 +351,7 @@ async function apiAccountCreate(req, res) {
   if (!createLimit(ipOf(req))) return json(res, 429, { error: 'Trop de comptes créés depuis cette connexion. Réessaie plus tard.' });
   const code = await uniqueAccountCode();
   const token = crypto.randomBytes(32).toString('base64url');
-  await db.createSession(sha256(token), accountCodeHash(code), Date.now() + db.sessionMs, null);
+  await db.createSession(sha256(token), accountCodeHash(code), Date.now() + db.sessionMs);
   count('newUsers');
   json(res, 200, { token, code: formatAccountCode(code) });
 }
@@ -338,7 +365,7 @@ async function apiAccountRecover(req, res) {
   const hash = accountCodeHash(code);
   if (!(await db.userExists(hash))) return bad();
   const token = crypto.randomBytes(32).toString('base64url');
-  await db.createSession(sha256(token), hash, Date.now() + db.sessionMs, null);
+  await db.createSession(sha256(token), hash, Date.now() + db.sessionMs);
   count('logins');
   json(res, 200, { token, code: formatAccountCode(code) });
 }
@@ -480,6 +507,47 @@ async function apiListenerTrained(req, res) {
 const push = require('./lib/push').create({ dataDir: DATA_DIR });
 const pushLimit = limiter(30, 10 * 60 * 1000);
 
+/* ---------- Erreurs de l'app ---------- */
+// Les plantages du navigateur et du serveur, regroupés par message, pour l'admin.
+// Rien sur la personne : pas de compte, pas d'adresse, seulement le message, le fichier et le navigateur.
+const errorLimit = limiter(20, 10 * 60 * 1000);
+const appErrors = new Map();
+const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').slice(0, max);
+
+function recordError(source, message, where, agent) {
+  const msg = clean(message, 300) || 'Erreur sans message';
+  const at = clean(where, 120);
+  const key = source + '|' + msg + '|' + at;
+  const now = Date.now();
+  const e = appErrors.get(key) || { source, message: msg, where: at, count: 0, first: now, last: now, agents: {} };
+  e.count += 1;
+  e.last = now;
+  if (agent) e.agents[agent] = (e.agents[agent] || 0) + 1;
+  appErrors.set(key, e);
+  if (appErrors.size > 200) {
+    const oldest = [...appErrors.entries()].sort((a, b) => a[1].last - b[1].last)[0][0];
+    appErrors.delete(oldest);
+  }
+}
+
+/** Navigateur et système, en gros : de quoi reproduire, pas de quoi reconnaître quelqu'un. */
+function agentOf(ua) {
+  ua = String(ua || '');
+  const os = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : 'autre';
+  const br = /CriOS|Chrome\//.test(ua) && !/Edg\//.test(ua) ? 'Chrome' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'autre';
+  return br + ' · ' + os;
+}
+
+async function apiClientError(req, res) {
+  if (!originOk(req)) return json(res, 403, { error: 'Origine refusée.' });
+  if (!errorLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'envois.' });
+  const body = await readBody(req);
+  if (!body || typeof body.message !== 'string') return json(res, 400, { error: 'Erreur invalide.' });
+  const where = typeof body.where === 'string' ? body.where.replace(/^https?:\/\/[^/]+/, '') : '';
+  recordError('app', body.message, where, agentOf(req.headers['user-agent']));
+  json(res, 200, { ok: true });
+}
+
 async function apiPushSubscribe(req, res) {
   if (!pushLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
   if (!originOk(req)) return json(res, 403, { error: 'Origine refusée.' });
@@ -608,13 +676,7 @@ const adminSessions = new Map();
 function deviceOf(req) {
   return crypto.createHmac('sha256', SECRET).update('admin-device:' + ipOf(req)).digest('hex').slice(0, 6);
 }
-function maskPhone(phone) {
-  if (!phone) return '';
-  const d = phone.replace(/\D/g, '');
-  return `+${d.slice(0, d.length - 9)} ${d.slice(-9, -7)} ••• •• ${d.slice(-2)}`;
-}
 async function accountLabel(id) {
-  const u = (await db.listUsers()).find((x) => x.id === id);
   return `Compte ${id.slice(0, 8)}`;
 }
 function logAdmin(req, action, target, detail) {
@@ -860,8 +922,6 @@ async function funnelStats(p, snap) {
   // et la période d'avant juste derrière, sans jour en commun.
   const today = dayKey();
   const from = dayKey(Date.now() - (p.days - 1) * DAY_MS);
-  const prevTo = dayKey(Date.now() - p.days * DAY_MS);
-  const prevFrom = dayKey(Date.now() - (2 * p.days - 1) * DAY_MS);
   const sumDays = (a, b, f) => snap.days.filter((d) => { const k = String(d.day).slice(0, 10); return k >= a && k <= b; }).reduce((t, d) => t + num(d[f]), 0);
   const all = await db.listUsers();
   const users = all.filter((u) => u.created >= p.start);
@@ -869,15 +929,13 @@ async function funnelStats(p, snap) {
   const chatted = users.filter((u) => u.spoke + u.listened > 0);
   const back = users.filter((u) => u.spoke + u.listened >= 2);
   return {
-    started: sumDays(from, today, 'otp_started'),
-    verified: sumDays(from, today, 'otp_verified'),
     logins: sumDays(from, today, 'logins'),
     created: users.length,
     chatted: chatted.length,
     returned: back.length,
     speakFirst: chatted.filter((u) => u.spoke > 0).length,
     listenFirst: chatted.filter((u) => u.listened > 0).length,
-    prev: { started: sumDays(prevFrom, prevTo, 'otp_started'), created: prevUsers.length, chatted: prevUsers.filter((u) => u.spoke + u.listened > 0).length },
+    prev: { created: prevUsers.length, chatted: prevUsers.filter((u) => u.spoke + u.listened > 0).length },
   };
 }
 
@@ -981,7 +1039,6 @@ async function adminUsers() {
       return {
         id: u.id,
         ref: String(u.id).slice(0, 8),
-        phone: null,
         passkey: withKey.has(u.id),
         trained: !!u.trainedAt,
         created: u.created,
@@ -1081,6 +1138,15 @@ async function apiAdmin(req, res, urlPath) {
     return json(res, 200, await adminUsers());
   }
   if (urlPath === '/api/admin/log' && req.method === 'GET') return json(res, 200, { log: await db.listAdminLog(300) });
+  if (urlPath === '/api/admin/errors' && req.method === 'GET') {
+    const list = [...appErrors.values()].sort((a, b) => b.last - a.last);
+    return json(res, 200, { errors: list, since: SERVER_STARTED });
+  }
+  if (urlPath === '/api/admin/errors/clear' && req.method === 'POST') {
+    appErrors.clear();
+    logAdmin(req, 'errors_clear');
+    return json(res, 200, { ok: true });
+  }
   if (urlPath === '/api/admin/moderation' && req.method === 'GET') {
     noteView();
     const days = Number(new URL(req.url, 'http://localhost').searchParams.get('days')) || 30;
@@ -1205,13 +1271,14 @@ async function onRequest(req, res) {
     return;
   }
   try {
-    if (urlPath === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true });
+    if (urlPath === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true, draining, rooms: rooms.size });
     if (urlPath === '/api/account/create' && req.method === 'POST') return await apiAccountCreate(req, res);
     if (urlPath === '/api/account/recover' && req.method === 'POST') return await apiAccountRecover(req, res);
     if (urlPath === '/api/account/rotate' && req.method === 'POST') return await apiAccountRotate(req, res);
     if (urlPath === '/api/listener/trained' && req.method === 'POST') return await apiListenerTrained(req, res);
     if (urlPath === '/api/push/key' && req.method === 'GET') return json(res, 200, { key: push.publicKey });
     if (urlPath === '/api/push/subscribe' && req.method === 'POST') return await apiPushSubscribe(req, res);
+    if (urlPath === '/api/client-error' && req.method === 'POST') return await apiClientError(req, res);
     if (urlPath === '/api/push/unsubscribe' && req.method === 'POST') return await apiPushUnsubscribe(req, res);
     if (urlPath === '/api/passkey/register/options' && req.method === 'POST') return await apiPasskeyRegisterOptions(req, res);
     if (urlPath === '/api/passkey/register/verify' && req.method === 'POST') return await apiPasskeyRegisterVerify(req, res);
@@ -1223,6 +1290,7 @@ async function onRequest(req, res) {
     if (urlPath.startsWith('/api/')) return json(res, 404, { error: 'Introuvable.' });
   } catch (e) {
     console.error(e.message);
+    recordError('serveur', e.message, urlPath.replace(/[0-9a-f-]{20,}/gi, '…'));
     return json(res, 500, { error: 'Erreur du serveur.' });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -1280,6 +1348,26 @@ function noteWait(ws, outcome) {
   db.recordWait(row).catch((e) => console.error('attente', e.message));
 }
 
+// Mise à jour sans couper les discussions : le déploiement envoie SIGUSR2,
+// le serveur n'ouvre plus de nouvelle discussion et laisse finir celles en cours.
+// Le script de déploiement attend qu'il n'y en ait plus avant de redémarrer.
+let draining = false;
+function startDrain() {
+  if (draining) return;
+  draining = true;
+  console.log('maintenance : plus de nouvelles discussions, on laisse finir les ' + rooms.size + ' en cours');
+  for (const ws of [...speakQueue, ...listenQueue]) {
+    removeFromQueues(ws);
+    ws.c.state = 'idle';
+    ws.c.role = null;
+    send(ws, { t: 'error', code: 'maintenance' });
+  }
+  broadcastStats();
+}
+if (process.platform !== 'win32') process.on('SIGUSR2', startDrain);
+// Même demande quand le serveur est lancé par un autre programme Node (tests).
+process.on('message', (m) => { if (m && m.cmd === 'drain') startDrain(); });
+
 function removeFromQueues(ws) {
   noteWait(ws, 'left');
   for (const q of [speakQueue, listenQueue]) {
@@ -1317,6 +1405,10 @@ async function join(ws, role) {
   const c = ws.c;
   if (!c.userId || c.state !== 'idle') return;
   if (role !== 'speak' && role !== 'listen') return;
+  if (draining) {
+    send(ws, { t: 'error', code: 'maintenance' });
+    return;
+  }
   if (await db.isBlocked(c.userId)) {
     send(ws, { t: 'error', code: 'blocked' });
     return;
@@ -1608,8 +1700,12 @@ async function onMessage(ws, raw, isBinary) {
       const text = m.text.trim();
       if (!text || text.length > MAX_TEXT) return;
       if (!allow(ws)) return send(ws, { t: 'slow' });
-      const check = checkText(text);
+      // Les derniers messages de la même personne (2 minutes) : un numéro coupé en morceaux reste bloqué.
+      const now = Date.now();
+      c.recentTexts = (c.recentTexts || []).filter((r) => now - r.at < 2 * 60 * 1000).slice(-3);
+      const check = checkWithHistory(text, c.recentTexts.map((r) => r.text));
       if (!check.ok) {
+        c.recentTexts = [];
         count('blocked');
         if (c.room) c.room.blocked += 1;
         db.addContactAttempt(c.userId).catch((e) => console.error('tentatives', e.message));
@@ -1621,6 +1717,7 @@ async function onMessage(ws, raw, isBinary) {
       room.messages += 1;
       count('messages');
       const id = crypto.randomUUID();
+      c.recentTexts.push({ at: now, text });
       remember(room, { id, from: c.role, k: 't', text });
       send(ws, { t: 'msg', id, mine: true, text });
       send(partnerOf(ws), { t: 'msg', id, mine: false, text });
@@ -1748,16 +1845,17 @@ setInterval(() => {
   alertListeners().catch((e) => console.error('alerte écouteurs', e.message));
 }, 15000).unref();
 
-setInterval(() => {
-  db.purgeOtp(Date.now() - 24 * 60 * 60 * 1000).catch((e) => console.error('otp', e.message));
-}, 10 * 60 * 1000).unref();
-
 function shutdown() {
   for (const room of [...rooms.values()]) endRoom(room, 'partner', null, 'shutdown');
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 4000).unref();
 }
 process.on('SIGTERM', shutdown);
+// Une erreur oubliée ne doit pas faire tomber toutes les discussions : on la note et on continue.
+process.on('unhandledRejection', (e) => {
+  console.error('promesse non gérée', e && e.message ? e.message : e);
+  recordError('serveur', e && e.message ? e.message : String(e), 'promesse');
+});
 process.on('SIGINT', shutdown);
 
 async function main() {
@@ -1765,10 +1863,8 @@ async function main() {
   NAMES = await db.loadPseudos();
   const host = process.env.BIND_HOST || '127.0.0.1';
   server.listen(PORT, host, () => {
-    const sms = process.env.SMS_PROVIDER || 'console';
     console.log(`Disso tourne sur http://${host}:${PORT}`);
     console.log(`Administration : http://localhost:${PORT}/admin`);
-    console.log(`SMS : ${sms}`);
   });
 }
 

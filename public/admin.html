@@ -140,6 +140,21 @@
         <div class="kpi"><b id="k-rating">–</b><span>note moyenne des écouteurs</span></div>
       </div>
       <p class="fine">Aucun message ni vocal n'est gardé. Les discussions sont comptées sans dire qui y participait.</p>
+
+      <div class="box">
+        <div class="box-head">
+          <h3>Erreurs de l'app</h3>
+          <button class="btn small ghost" type="button" id="err-clear" hidden>Tout effacer</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table log-table" id="err-table" hidden>
+            <thead><tr><th>Dernière fois</th><th>Où</th><th>Message</th><th>Fois</th><th>Navigateurs</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="empty" id="err-empty">Aucune erreur depuis le dernier redémarrage du serveur.</p>
+        <p class="fine">Les plantages de l'app chez les gens et du serveur, regroupés. Rien n'indique qui les a eus. Remis à zéro à chaque mise en ligne.</p>
+      </div>
     </section>
 
     <!-- Discussions -->
@@ -312,7 +327,7 @@
         <div class="table-wrap">
           <table class="table acc-table" id="acc-table">
             <thead><tr>
-              <th><button type="button" data-sort="phone">Compte</button></th>
+              <th><button type="button" data-sort="ref">Compte</button></th>
               <th><button type="button" data-sort="created">Inscrit</button></th>
               <th><button type="button" data-sort="lastSeen">Dernière visite</button></th>
               <th class="num"><button type="button" data-sort="spoke">A parlé</button></th>

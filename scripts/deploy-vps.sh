@@ -28,13 +28,39 @@ git reset --hard "origin/${BRANCH}"
 echo "deploy-vps: npm ci…"
 npm ci --omit=dev
 
+echo "deploy-vps: tests…"
+# Si un test échoue sur le serveur, on s'arrête ici : la version en ligne reste en place.
+npm test
+
+PORT="$(awk -F= '/^PORT=/{print $2}' .env | tr -d '[:space:]')"
+PORT="${PORT:-3010}"
+
+# Ne pas couper les confidences en cours : plus de nouvelles discussions,
+# puis on attend que celles en cours se terminent (au plus DRAIN_MAX_MIN minutes).
+DRAIN_MAX_MIN="${DRAIN_MAX_MIN:-15}"
+# Seul un serveur qui connaît la maintenance (sa santé indique « draining ») reçoit le signal :
+# un ancien serveur s'arrêterait net.
+HEALTH="$(curl -fsS "http://127.0.0.1:${PORT}/api/health" || true)"
+if [ "${DEPLOY_NOW:-0}" != "1" ] && systemctl is-active --quiet disso && printf "%s" "$HEALTH" | grep -q '"draining"'; then
+  echo "deploy-vps: plus de nouvelles discussions, on laisse finir celles en cours…"
+  systemctl kill -s SIGUSR2 disso || true
+  end=$(( $(date +%s) + DRAIN_MAX_MIN * 60 ))
+  while [ "$(date +%s)" -lt "$end" ]; do
+    rooms="$(curl -fsS "http://127.0.0.1:${PORT}/api/health" | sed -n 's/.*"rooms":\([0-9]*\).*/\1/p' || true)"
+    if [ "${rooms:-0}" = "0" ]; then
+      echo "deploy-vps: aucune discussion en cours."
+      break
+    fi
+    echo "deploy-vps: ${rooms} discussion(s) en cours, on attend…"
+    sleep 15
+  done
+fi
+
 echo "deploy-vps: redémarrage…"
 systemctl restart disso
 sleep 2
 systemctl is-active --quiet disso
 
-PORT="$(awk -F= '/^PORT=/{print $2}' .env | tr -d '[:space:]')"
-PORT="${PORT:-3010}"
 curl -fsS "http://127.0.0.1:${PORT}/api/health"
 echo
 echo "deploy-vps: OK commit $(git rev-parse --short HEAD)"

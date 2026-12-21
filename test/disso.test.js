@@ -2,7 +2,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizePhone } = require('../lib/phone');
 const { pullPartner } = require('../lib/queue');
 const { isBanned } = require('../lib/moderation');
 const { checkText } = require('../public/filter');
@@ -10,14 +9,6 @@ const { checkText } = require('../public/filter');
 function sock(id, state = 'queued') {
   return { readyState: 1, c: { state, userId: id } };
 }
-
-test('numéro sénégalais et numéro invalide', () => {
-  assert.equal(normalizePhone('77 123 45 67'), '+221771234567');
-  assert.equal(normalizePhone('+221 77 123 45 67'), '+221771234567');
-  assert.equal(normalizePhone('00 33 6 12 34 56 78'), '+33612345678');
-  assert.equal(normalizePhone('123'), null);
-  assert.equal(normalizePhone('+221 72 000 00 00'), null);
-});
 
 test('la file saute le même compte et continue', () => {
   const a1 = sock('a');

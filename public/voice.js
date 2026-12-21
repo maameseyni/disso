@@ -196,7 +196,7 @@
     release();
   }
 
-  window.SuturaVoice = {
+  window.DissoVoice = {
     supported,
     start,
     stop,

@@ -4,7 +4,47 @@
  */
 (function () {
   'use strict';
-  const KEY = 'sutura.theme';
+  // Plantages : envoyés au serveur pour l'admin (5 au plus par page, sans rien sur la personne).
+  let sent = 0;
+  const seen = new Set();
+  function report(message, where) {
+    message = String(message || '').slice(0, 300);
+    if (!message || sent >= 5 || seen.has(message)) return;
+    if (/ResizeObserver loop|Script error\.?$/.test(message)) return;
+    seen.add(message);
+    sent += 1;
+    try {
+      const body = JSON.stringify({ message, where: String(where || location.pathname).slice(0, 200) });
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/client-error', new Blob([body], { type: 'application/json' }));
+      else fetch('/api/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
+    } catch (e) {
+      /* tant pis */
+    }
+  }
+  window.addEventListener('error', (e) => {
+    if (!e || !e.message) return;
+    const file = e.filename ? String(e.filename).split('/').pop() : '';
+    report(e.message, file ? `${file}:${e.lineno || 0}` : location.pathname);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason;
+    if (r && (r.name === 'AbortError' || r.name === 'NotAllowedError')) return;
+    report('Promesse : ' + (r && r.message ? r.message : String(r)), location.pathname);
+  });
+
+  // Ancien nom de l'app : on reprend les réglages enregistrés sous « sutura. » une seule fois.
+  try {
+    for (const k of ['token', 'voice', 'emojis', 'charter', 'age', 'theme', 'admin']) {
+      const old = localStorage.getItem('sutura.' + k);
+      if (old !== null) {
+        if (localStorage.getItem('disso.' + k) === null) localStorage.setItem('disso.' + k, old);
+        localStorage.removeItem('sutura.' + k);
+      }
+    }
+  } catch (e) {
+    /* stockage indisponible */
+  }
+  const KEY = 'disso.theme';
   const media = window.matchMedia('(prefers-color-scheme: light)');
 
   function saved() {
@@ -27,7 +67,7 @@
     if (!saved()) apply(current());
   });
 
-  window.SuturaTheme = {
+  window.DissoTheme = {
     toggle() {
       const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
       try { localStorage.setItem(KEY, next); } catch { /* navigation privée */ }

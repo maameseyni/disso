@@ -2,7 +2,7 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
-  const KEY = 'sutura.admin';
+  const KEY = 'disso.admin';
   const REFRESH_MS = 10_000;
 
   let token = sessionStorage.getItem(KEY) || '';
@@ -42,12 +42,6 @@
     return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
   }
   const dateFr = (t) => (t ? new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '–');
-  function phoneFmt(p) {
-    if (!p) return '';
-    const m = /^\+221(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(p);
-    if (m) return `+221 ${m[1]} ${m[2]} ${m[3]} ${m[4]}`;
-    return p.replace(/^(\+\d{1,3})(\d+)$/, (_, cc, rest) => `${cc} ${rest.replace(/(\d{2})(?=\d)/g, '$1 ')}`);
-  }
   let period = Number(sessionStorage.getItem('disso.period')) || 30;
   const PERIOD_TXT = { 1: "Aujourd'hui", 7: 'Les 7 derniers jours', 30: 'Les 30 derniers jours', 90: 'Les 90 derniers jours' };
   const PREV_TXT = { 1: 'hier à la même heure', 7: 'les 7 jours d\'avant', 30: 'les 30 jours d\'avant', 90: 'les 90 jours d\'avant' };
@@ -163,6 +157,7 @@
       $$('.tab').forEach((x) => x.classList.toggle('on', x === t));
       $$('.panel').forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
       if (t.dataset.tab === 'accounts') loadAccounts();
+      if (t.dataset.tab === 'overview') loadErrors();
       if (t.dataset.tab === 'moderation') { loadModeration(); loadLog(); }
       showPeriodBar(t.dataset.tab);
     })
@@ -174,6 +169,7 @@
     try {
       data = await api(`/api/admin/stats?days=${period}`);
       render();
+      if (!$('[data-panel="overview"]').hidden) loadErrors();
       if (!$('[data-panel="accounts"]').hidden) loadAccounts();
       loadModeration();
       if (!$('[data-panel="moderation"]').hidden) loadLog();
@@ -595,7 +591,7 @@
         return el;
       };
       const ph = document.createElement('span');
-      ph.className = 'phone';
+      ph.className = 'acc-name';
       {
         const dot = document.createElement('i');
         dot.className = `on-dot${u.inChat ? ' chat' : u.online ? '' : ' off'}`;
@@ -639,7 +635,7 @@
   $$('[data-sort]').forEach((b) =>
     b.addEventListener('click', () => {
       const key = b.dataset.sort;
-      accSort = accSort.key === key ? { key, dir: -accSort.dir } : { key, dir: key === 'phone' ? 1 : -1 };
+      accSort = accSort.key === key ? { key, dir: -accSort.dir } : { key, dir: key === 'ref' ? 1 : -1 };
       renderAccounts();
     })
   );
@@ -700,7 +696,7 @@
     try {
       const { user, days } = await api(`/api/admin/users/${id}`);
       current = user;
-      set('#acc-title', user.phone ? phoneFmt(user.phone) : `Compte ${user.ref}`);
+      set('#acc-title', `Compte ${user.ref}`);
       set('#acc-sub', `Réf. ${user.ref}${user.inChat ? ' · en discussion' : user.online ? ' · en ligne' : ''}`);
       const flag = $('#acc-flag');
       if (user.blocked) {
@@ -832,7 +828,7 @@
       const who = document.createElement('button');
       who.type = 'button';
       who.className = 'rg-who';
-      who.textContent = u.phone ? phoneFmt(u.phone) : `Compte ${u.ref}`;
+      who.textContent = `Compte ${u.ref}`;
       who.addEventListener('click', () => openAccount(u.id));
       const count = document.createElement('span');
       count.className = 'rg-count';
@@ -883,7 +879,7 @@
       li.className = 'watch-item';
       li.tabIndex = 0;
       const who = document.createElement('b');
-      who.textContent = u.phone ? phoneFmt(u.phone) : `Compte ${u.ref}`;
+      who.textContent = `Compte ${u.ref}`;
       const meter = document.createElement('span');
       meter.className = 'watch-meter';
       meter.title = `Niveau d'alerte : ${w.score}`;
@@ -917,11 +913,56 @@
     reports_block: ['Signalements : suspendu', 'actions', 'bad'],
     reports_dismiss: ['Signalements ignorés', 'actions'],
     listener_reset: ['Écouteur réintégré', 'actions'],
+    errors_clear: ['Erreurs effacées', 'actions'],
     pseudos_add: ['Pseudos ajoutés', 'actions'],
     pseudos_remove: ['Pseudos retirés', 'actions'],
   };
   let logRows = [];
   let logFilter = 'all';
+  async function loadErrors() {
+    let list;
+    try {
+      list = (await api('/api/admin/errors')).errors;
+    } catch {
+      return;
+    }
+    const tbody = $('#err-table tbody');
+    tbody.textContent = '';
+    $('#err-empty').hidden = list.length > 0;
+    $('#err-table').hidden = !list.length;
+    $('#err-clear').hidden = !list.length;
+    for (const e of list.slice(0, 100)) {
+      const tr = document.createElement('tr');
+      const when = document.createElement('td');
+      when.textContent = ago(e.last);
+      when.title = new Date(e.last).toLocaleString('fr-FR');
+      const where = document.createElement('td');
+      const pill = document.createElement('span');
+      pill.className = `pill-state${e.source === 'serveur' ? ' warn' : ''}`;
+      pill.textContent = e.source === 'serveur' ? 'Serveur' : 'App';
+      where.append(pill, document.createTextNode(e.where ? ' ' + e.where : ''));
+      const msg = document.createElement('td');
+      msg.className = 'log-detail';
+      msg.textContent = e.message;
+      const nb = document.createElement('td');
+      nb.textContent = n(e.count);
+      const ag = document.createElement('td');
+      ag.className = 'log-dev';
+      ag.textContent = Object.entries(e.agents || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 3).join(', ') || '–';
+      tr.append(when, where, msg, nb, ag);
+      tbody.appendChild(tr);
+    }
+  }
+  $('#err-clear').addEventListener('click', async () => {
+    try {
+      await api('/api/admin/errors/clear', { method: 'POST', body: {} });
+      toast('Erreurs effacées.');
+      loadErrors();
+    } catch (e) {
+      toast(e.message);
+    }
+  });
+
   async function loadLog() {
     try {
       logRows = (await api('/api/admin/log')).log;
@@ -947,7 +988,7 @@
       pill.textContent = label;
       act.appendChild(pill);
       const tgt = document.createElement('td');
-      tgt.className = 'phone';
+      tgt.className = 'acc-name';
       tgt.textContent = r.target || '–';
       const det = document.createElement('td');
       det.className = 'log-detail';
@@ -1110,8 +1151,8 @@
 
   /* ---------- Démarrage ---------- */
 
-  $$('.theme-toggle').forEach((b) => b.addEventListener('click', () => window.SuturaTheme.toggle()));
-  window.SuturaTheme.refresh();
+  $$('.theme-toggle').forEach((b) => b.addEventListener('click', () => window.DissoTheme.toggle()));
+  window.DissoTheme.refresh();
   if (token) showDash();
   else showLogin();
 })();

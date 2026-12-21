@@ -2,8 +2,8 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
-  const Filter = window.SuturaFilter;
-  const Voice = window.SuturaVoice;
+  const Filter = window.DissoFilter;
+  const Voice = window.DissoVoice;
 
   // Environ 3 demi-tons : assez pour déguiser la voix, assez doux pour rester compréhensible.
   const VOICES = { grave: 0.84, aigue: 1.19, naturelle: 1 };
@@ -22,7 +22,7 @@
   const S = {
     ws: null,
     retry: 0,
-    token: store.get('sutura.token', ''),
+    token: store.get('disso.token', ''),
     screen: null,
     role: null,
     partner: '',
@@ -32,7 +32,7 @@
     stats: { listeners: 0, speakers: 0 },
     voices: new Map(), // vocaux reçus pas encore écoutés (en mémoire seulement)
     outgoing: new Map(), // bulles des vocaux envoyés
-    voiceKey: store.get('sutura.voice', 'grave'),
+    voiceKey: store.get('disso.voice', 'grave'),
     pending: null, // vocal enregistré, pas encore envoyé
     stopping: false,
     stars: 0,
@@ -214,6 +214,9 @@
         } else if (m.code === 'full') {
           show('home');
           toast('Trop de monde en ce moment. Réessaie dans un moment.');
+        } else if (m.code === 'maintenance') {
+          show('home');
+          toast("Disso se met à jour. Les discussions en cours continuent ; réessaie dans quelques minutes.");
         } else if (m.code === 'busy') {
           toast('Le serveur est chargé. Réessaie ce vocal dans un instant.');
         } else if (m.code === 'blocked') {
@@ -779,7 +782,7 @@
     ['👋', 'Gestes', '👋 👌 ✌️ 🤞 🙌 👐 🤲 👀 💭 💬 🤷 🤦 🙋 🙇 🙆 🙅 🤫 🫡 👆 👇 👉 👈 ☝️ ✋ 🤚 🖐️'],
     ['☕', 'Quotidien', '☕ 🍵 🍽️ 🍞 🍚 🥭 🎵 🎶 📚 📖 ✏️ 💼 🏠 🏫 🏥 🕌 ⛪ 🚌 🚕 🌧️ ⛈️ 🌊 🌴 🏖️ ⚽ 🎮 📱 💡 ⏳ ⏰ 💤 🛏️ 💊 💸 🎁'],
   ].map(([icon, label, list]) => ({ icon, label, list: list ? list.split(' ') : null }));
-  const RECENT_KEY = 'sutura.emojis';
+  const RECENT_KEY = 'disso.emojis';
   const emojiPanel = $('#emoji-panel');
   const emojiBtn = $('#btn-emoji');
   let emojiTab = 1;
@@ -895,7 +898,7 @@
   $$('.seg [data-voice]').forEach((b) => {
     b.addEventListener('click', () => {
       S.voiceKey = b.dataset.voice;
-      store.set('sutura.voice', S.voiceKey);
+      store.set('disso.voice', S.voiceKey);
       Voice.setRatio(VOICES[S.voiceKey]);
       renderVoiceChoice();
     });
@@ -1347,7 +1350,7 @@
 
   function saveAccount(data) {
     S.token = data.token;
-    store.set('sutura.token', S.token);
+    store.set('disso.token', S.token);
     if (data.code) store.set('disso.code', data.code);
   }
 
@@ -1510,7 +1513,7 @@
   function forgetAccount() {
     S.token = '';
     try {
-      localStorage.removeItem('sutura.token');
+      localStorage.removeItem('disso.token');
       localStorage.removeItem('disso.code');
       localStorage.removeItem('disso.passkey');
       localStorage.removeItem('disso.notif');
@@ -1630,8 +1633,8 @@
       note: true,
     });
     if (adult) {
-      store.set('sutura.charter', '1');
-      store.set('sutura.age', '1');
+      store.set('disso.charter', '1');
+      store.set('disso.age', '1');
       goHome();
       return;
     }
@@ -1880,13 +1883,13 @@
   setInterval(tickClock, 15000);
 
   // Bouton clair / sombre
-  $$('.theme-toggle').forEach((b) => b.addEventListener('click', () => window.SuturaTheme.toggle()));
-  window.SuturaTheme.refresh();
+  $$('.theme-toggle').forEach((b) => b.addEventListener('click', () => window.DissoTheme.toggle()));
+  window.DissoTheme.refresh();
 
   renderStats();
   renderInstall();
   renderNotif();
-  if (store.get('sutura.charter', '') === '1' && store.get('sutura.age', '') === '1') goHome();
+  if (store.get('disso.charter', '') === '1' && store.get('disso.age', '') === '1') goHome();
   else show('charter');
 
   if ('serviceWorker' in navigator) {

@@ -7,7 +7,6 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "migrate": "node scripts/migrer-vers-supabase.js",
     "icons": "node scripts/make-icons.js"
   },
   "engines": {
