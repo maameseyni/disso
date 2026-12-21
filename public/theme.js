@@ -13,8 +13,7 @@
 
   function apply(theme) {
     document.documentElement.dataset.theme = theme;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = theme === 'light' ? '#f2f7fe' : '#121733';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = theme === 'light' ? '#ebf1fa' : '#121733'; }); // exactement le fond de l'app
     document.querySelectorAll('.theme-toggle').forEach((b) => {
       b.setAttribute('aria-label', theme === 'light' ? 'Passer en thème sombre' : 'Passer en thème clair');
     });
