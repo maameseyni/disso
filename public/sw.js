@@ -3,7 +3,7 @@
  * même avec un réseau faible. Les discussions ne passent JAMAIS par ce cache
  * (elles passent par la WebSocket, que le service worker ne voit pas).
  */
-const CACHE = 'disso-v139';
+const CACHE = 'disso-v140';
 const SHELL = [
   '/',
   '/index.html',
@@ -66,11 +66,10 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
       // L'app est déjà ouverte et visible : pas besoin de notification.
-      if (data.tag === 'disso-chat' && wins.some((w) => w.visibilityState === 'visible' && w.focused)) return undefined;
+      if (data.tag === 'disso-chat' && wins.some((w) => w.visibilityState === 'visible')) return undefined;
       return self.registration.showNotification(title, {
         body,
-        tag: data.tag || 'disso',
-        renotify: true,
+        tag: data.tag === 'disso-chat' ? 'disso-chat-' + Date.now() : data.tag || 'disso',
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
         data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },

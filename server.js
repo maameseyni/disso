@@ -524,14 +524,10 @@ async function notifyUser(userId, kind, payload, opts) {
 
 /** Nouveau message pendant que l'autre n'a pas Disso sous les yeux. Jamais le contenu. */
 function notifyMessage(room, toRole, kind) {
-  const now = Date.now();
-  room.notified = room.notified || {};
-  if (room.notified[toRole] && now - room.notified[toRole] < 20000) return;
   const seat = toRole === 'speak' ? room.speaker : room.listener;
   const away = !!room.away[toRole];
   const hidden = !!(seat && seat.c && seat.c.hidden);
   if (!away && !hidden) return;
-  room.notified[toRole] = now;
   const from = toRole === 'speak' ? room.listener : room.speaker;
   const who = (from && from.c && from.c.pseudo) || 'Quelqu\'un';
   const userId = toRole === 'speak' ? room.speakerId : room.listenerId;
@@ -552,7 +548,8 @@ async function alertListeners() {
   if (!waiting.length) return;
   for (const w of waiting) w.c.alerted = true;
   const online = new Set();
-  for (const ws of wss.clients) if (ws.c && ws.c.userId && !ws.c.hidden) online.add(ws.c.userId);
+  // On ne prévient pas ceux qui sont déjà en discussion ou dans une file : les autres, même avec Disso ouvert, reçoivent l'alerte.
+  for (const ws of wss.clients) if (ws.c && ws.c.userId && (ws.c.state === 'chat' || ws.c.state === 'queued')) online.add(ws.c.userId);
   const exclude = new Set(waiting.map((w) => w.c.userId));
   const targets = (await db.waitingAlertTargets(now - ALERT_EVERY_MS, 40)).filter((t) => !online.has(t.userId) && !exclude.has(t.userId));
   const chosen = [];
