@@ -1801,8 +1801,7 @@
     const block = notifBlocker();
     if (block && e.target.checked) {
       e.target.checked = false;
-      if (block === 'install') { closeSheetEl($('#notif-sheet')); setTimeout(installApp, 200); }
-      else toast(block);
+      toast(block === 'install' ? "Sur iPhone, ouvre Disso depuis son icône sur l'écran d'accueil (pas depuis Safari) pour activer les notifications." : block);
       return;
     }
     setNotif({ [key]: e.target.checked });
