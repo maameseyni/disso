@@ -1493,9 +1493,10 @@ process.on('SIGINT', shutdown);
 async function main() {
   await db.init();
   NAMES = await db.loadPseudos();
-  server.listen(PORT, () => {
+  const host = process.env.BIND_HOST || '127.0.0.1';
+  server.listen(PORT, host, () => {
     const sms = process.env.SMS_PROVIDER || 'console';
-    console.log(`Disso tourne sur http://localhost:${PORT}`);
+    console.log(`Disso tourne sur http://${host}:${PORT}`);
     console.log(`Administration : http://localhost:${PORT}/admin`);
     console.log(`SMS : ${sms}`);
   });

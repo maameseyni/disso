@@ -1,0 +1,34 @@
+# Déploiement prod : push sur main → SSH VPS → scripts/deploy-vps.sh
+# Secrets du dépôt : VPS_HOST, VPS_USER, VPS_SSH_PRIVATE_KEY
+
+name: Deploy VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-disso
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Déployer sur le VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            export DISSO_ROOT=/opt/disso
+            export DEPLOY_BRANCH=main
+            cd "${DISSO_ROOT}"
+            git fetch origin "${DEPLOY_BRANCH}"
+            git checkout "${DEPLOY_BRANCH}"
+            git reset --hard "origin/${DEPLOY_BRANCH}"
+            bash scripts/deploy-vps.sh

@@ -48,14 +48,7 @@ Les messages et les vocaux ne sont pas dans Supabase. Le matching tient dans un 
 
 ## Déployer
 
-Le serveur doit rester allumé et accepter les WebSockets. Fly.io (Paris, `cdg`) convient. Vercel et Netlify ne conviennent pas.
-
-```powershell
-fly auth login
-fly apps create disso-public
-fly secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... PHONE_HMAC_KEY=... ADMIN_PASSWORD=... SMS_PROVIDER=orange ORANGE_CLIENT_ID=... ORANGE_CLIENT_SECRET=... ORANGE_SENDER_NAME=Disso
-fly deploy
-```
+Le serveur doit rester allumé et accepter les WebSockets. Un push sur `main` déploie sur le VPS : GitHub Actions se connecte en SSH et lance `scripts/deploy-vps.sh` (npm ci, redémarrage de `disso`, contrôle de santé). Le `.env` de production reste sur le serveur, dans `/opt/disso`, et n'est pas écrasé. Les secrets du dépôt sont `VPS_HOST`, `VPS_USER` et `VPS_SSH_PRIVATE_KEY`. Vercel et Netlify ne conviennent pas : la mise en relation tient dans un seul processus.
 
 `SMS_PROVIDER=none` est un mode temporaire : le numéro suffit pour entrer, sans code. Il sert à ouvrir l'app en attendant la validation de l'API SMS ; n'importe qui peut alors utiliser le numéro d'un autre. `SMS_PROVIDER` vaut sinon `orange` (conseillé au Sénégal, environ 10 à 20 FCFA par SMS : `ORANGE_CLIENT_ID`, `ORANGE_CLIENT_SECRET`, et `ORANGE_SENDER_NAME` une fois le nom validé par Orange), `twilio` ou `http` (POST JSON `{ "to", "body" }` vers `SMS_HTTP_URL`). Le mode console est refusé en production. Remplace la phrase de contact dans `public/confidentialite.html` avant l'ouverture. Déclare l'application à la CDP.
 
