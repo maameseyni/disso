@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="114 118 276 266" role="img" aria-label="Disso">
+  <title>Disso</title>
+  <defs>
+    <mask id="s-ecoute" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <g fill="#000" stroke="#000" stroke-width="12"><circle cx="196" cy="238" r="47"/><path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/></g>
+    </mask>
+    <mask id="s-parle" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="196" cy="238" r="53" fill="#000"/>
+      <circle cx="196" cy="238" r="47" fill="#fff"/>
+      <g fill="#000"><circle cx="238" cy="148" r="7.5"/><circle cx="264" cy="148" r="7.5"/><circle cx="290" cy="148" r="7.5"/></g>
+    </mask>
+  </defs>
+  <g mask="url(#s-ecoute)"><g fill="#000000"><circle cx="318" cy="252" r="42"/><path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z"/></g></g>
+  <g><g mask="url(#s-parle)" fill="#000000">
+    <circle cx="196" cy="238" r="47"/><path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>
+    <g><path d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z"/></g>
+  </g></g>
+</svg>

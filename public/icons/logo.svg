@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1A2046"/>
+      <stop offset="1" stop-color="#121733"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#bg)"/>
+  <!-- Celle ou celui qui écoute (à droite) -->
+  <circle cx="318" cy="252" r="42" fill="#8E9BE6"/>
+  <path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z" fill="#8E9BE6"/>
+  <!-- Celle ou celui qui parle (à gauche), détaché par un liseré couleur du fond -->
+  <g fill="#F0B44C" stroke="#171D40" stroke-width="12" paint-order="stroke">
+    <circle cx="196" cy="238" r="47"/>
+    <path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>
+  </g>
+  <!-- La bulle de parole -->
+  <path d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z" fill="#F0B44C"/>
+  <g fill="#171D40">
+    <circle cx="238" cy="148" r="7.5"/>
+    <circle cx="264" cy="148" r="7.5"/>
+    <circle cx="290" cy="148" r="7.5"/>
+  </g>
+</svg>

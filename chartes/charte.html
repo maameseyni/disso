@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disso · Charte de marque</title>
+<link rel="icon" href="2-icone-app/icone.svg">
+<style>
+  @font-face {
+    font-family: 'Fraunces Disso';
+    font-weight: 750;
+    src: url('7-police/fraunces-750-DISSO.woff2') format('woff2');
+  }
+  :root {
+    --indigo: #121733; --surface: #1A2046; --line: #323B6E;
+    --safran: #F0B44C; --bleu: #8E9BE6; --bleu-clair: #6F7DD3;
+    --creme: #F3ECDF; --encre: #171B38; --brume: #F3F4FA; --gris: #A4ABCC;
+    --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--indigo); color: var(--creme); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  main { max-width: 980px; margin: 0 auto; padding: 72px 28px 120px; }
+  h1, h2, h3 { font-family: var(--serif); font-weight: normal; line-height: 1.2; margin: 0; }
+  h2 { font-size: 34px; margin-bottom: 10px; }
+  h3 { font-size: 20px; margin-bottom: 6px; }
+  p { margin: 0 0 12px; max-width: 66ch; }
+  .muted { color: var(--gris); }
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  code { font: 14px ui-monospace, Consolas, monospace; color: var(--creme); }
+
+  /* Ouverture */
+  .hero { padding: 40px 0 72px; }
+  .hero img { width: min(420px, 100%); height: auto; display: block; margin: -72px 0 -20px -79px; }
+  .hero .promise { font-family: var(--serif); font-size: 28px; line-height: 1.35; max-width: 24ch; }
+  .hero .sub { margin-top: 14px; }
+
+  /* Planches */
+  .boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-top: 28px; }
+  .board { border-radius: 22px; padding: 44px 28px 22px; display: grid; gap: 22px; align-content: space-between; min-height: 230px; border: 1px solid var(--line); }
+  .board img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  .board .cap { font-size: 13.5px; color: var(--gris); }
+  .board.dark { background: var(--indigo); }
+  .board.surface { background: var(--surface); }
+  .board.light { background: var(--brume); border-color: #D2D6EA; }
+  .board.light .cap, .board.white .cap { color: #5B6185; }
+  .board.light code, .board.white code { color: var(--encre); }
+  .board.white { background: #fff; border-color: #D2D6EA; }
+
+  /* Règles en liste */
+  .rules { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 12px; max-width: 70ch; }
+  .rules li { padding-left: 26px; position: relative; }
+  .rules li::before { content: ''; position: absolute; left: 4px; top: .62em; width: 8px; height: 8px; border-radius: 50%; background: var(--safran); }
+
+  /* Le nom dessiné en direct, pour les exemples à éviter */
+  .wm { font-family: 'Fraunces Disso', var(--serif); font-weight: 750; font-size: 54px; line-height: 1; color: var(--creme); }
+  .wm .a { color: var(--safran); }
+  .wm .b { color: var(--bleu); display: inline-block; transform: scaleX(-1); }
+  .wm .flip { display: inline-block; transform: scaleX(-1); }
+
+  .donts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 28px; }
+  .dont { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 30px 18px 16px; display: grid; gap: 18px; }
+  .dont .wm, .dont .stage { min-height: 56px; display: flex; justify-content: center; align-items: center; }
+  .dont p { font-size: 14px; margin: 0; }
+  .dont p strong { color: #F08A7A; font-weight: 600; }
+  .stage img { height: 44px; width: auto; vertical-align: middle; }
+  .stage .pair { display: inline-flex; align-items: center; gap: 12px; }
+
+  /* Couleurs */
+  .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 28px; }
+  .sw { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+  .sw .chip { height: 116px; }
+  .sw .info { padding: 14px 16px 16px; }
+  .sw .info strong { display: block; font-family: var(--serif); font-weight: normal; font-size: 19px; }
+  .sw .info span { display: block; font-size: 13.5px; color: var(--gris); }
+  .sw .hex { font: 14px ui-monospace, Consolas, monospace; color: var(--creme); margin-top: 4px; }
+  .neutrals { margin-top: 18px; }
+  .neutrals .sw .chip { height: 64px; }
+
+  /* Typographie */
+  .type { display: grid; gap: 18px; margin-top: 28px; }
+  .spec { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 26px 24px; display: grid; grid-template-columns: 1fr 220px; gap: 20px; align-items: center; }
+  .spec .meta { font-size: 13.5px; color: var(--gris); }
+  .spec .meta strong { display: block; color: var(--creme); font-weight: 600; font-size: 14.5px; margin-bottom: 4px; }
+  .s-name { font-family: 'Fraunces Disso', var(--serif); font-weight: 750; font-size: 64px; line-height: 1; }
+  .s-title { font-family: var(--serif); font-size: 38px; line-height: 1.15; }
+  .s-text { font-size: 17px; }
+
+  /* Ton */
+  .voice { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 28px; }
+  .say { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+  .say h3 { font-size: 17px; font-family: var(--sans); font-weight: 600; margin-bottom: 12px; }
+  .say.yes h3 { color: var(--bleu); }
+  .say.no h3 { color: #F08A7A; }
+  .say ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+  .say li { font-family: var(--serif); font-size: 17px; }
+
+  /* Animation */
+  .anim { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-top: 28px; }
+  .anim figure { margin: 0; border-radius: 22px; overflow: hidden; border: 1px solid var(--line); }
+  .anim video { display: block; width: 100%; height: auto; }
+  .anim figcaption { padding: 12px 16px; font-size: 13.5px; color: var(--gris); background: var(--surface); }
+  .anim figure.light { border-color: #D2D6EA; }
+
+  /* Réseaux sociaux */
+  .social { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-top: 28px; align-items: start; }
+  .social figure { margin: 0; }
+  .social img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); }
+  .social figcaption { font-size: 13px; color: var(--gris); margin-top: 8px; }
+  .social .wide { grid-column: span 2; }
+  .social .tall { grid-row: span 2; }
+
+  /* Fichiers */
+  .files h3 { font-size: 17px; font-family: var(--sans); font-weight: 600; padding: 16px 18px 6px; margin: 0; border-top: 1px solid var(--line); }
+  .files h3:first-child { border-top: 0; }
+  .files h3 + div { border-top: 0; }
+  .files { margin-top: 24px; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .files div { display: grid; grid-template-columns: minmax(0, 1.1fr) 1fr; gap: 16px; padding: 13px 18px; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .files div:first-child { border-top: 0; }
+  .files a { color: var(--creme); font: 14px ui-monospace, Consolas, monospace; text-decoration: none; overflow-wrap: anywhere; }
+  .files a:hover { color: var(--safran); }
+  .files span { color: var(--gris); }
+
+  @media (max-width: 640px) {
+    main { padding-top: 40px; }
+    .spec { grid-template-columns: 1fr; }
+    .hero .promise { font-size: 23px; }
+    .files div { grid-template-columns: 1fr; gap: 2px; }
+    .social { grid-template-columns: 1fr; }
+    .social .wide, .social .tall { grid-column: auto; grid-row: auto; }
+    .hero img { width: 340px; margin: -50px 0 -10px -64px; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header class="hero">
+    <img src="6-animation/logo-anime-transparent.svg" alt="Disso" width="420" height="420">
+    <p class="promise">Parle à un inconnu. Personne ne saura que c'est toi.</p>
+    <p class="sub muted">Charte de marque de Disso, l'app où l'on se confie sans être jugé·e. Ce document réunit le nom, l'icône, les couleurs, les polices et le ton à respecter partout.</p>
+  </header>
+
+  <section>
+    <h2>L'idée</h2>
+    <p>En wolof, <em>diisoo</em> veut dire discuter ensemble, se concerter. Disso met en relation deux inconnus : l'un a besoin de parler, l'autre écoute. Tout dans la marque raconte ces deux personnes qui se font face.</p>
+    <p>La promesse tient en deux phrases, à ne jamais changer : <strong>On ne juge pas. On ne demande pas qui tu es.</strong></p>
+    <ul class="rules">
+      <li><strong>Le safran</strong> représente toujours celui qui parle.</li>
+      <li><strong>Le bleu</strong> représente toujours celui qui écoute.</li>
+      <li><strong>L'indigo nuit</strong> est le fond : le calme, la discrétion, les confidences du soir.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Le nom</h2>
+    <p>Le nom s'écrit en majuscules, en Fraunces graisse 750. Les deux « S » se font face comme deux personnes qui se parlent : le premier est safran et à l'endroit, le second est bleu et retourné, penché vers le premier.</p>
+    <div class="boards">
+      <div class="board dark"><img src="3-nom/disso-couleur-fond-sombre.svg" alt="Disso sur fond sombre" width="260"><span class="cap">Sur fond sombre · <code>3-nom/disso-couleur-fond-sombre.svg</code></span></div>
+      <div class="board light"><img src="3-nom/disso-couleur-fond-clair.svg" alt="Disso sur fond clair" width="260"><span class="cap">Sur fond clair · <code>3-nom/disso-couleur-fond-clair.svg</code></span></div>
+    </div>
+    <ul class="rules">
+      <li>Lettres serrées, sans espacement ajouté : les deux « S » doivent se toucher presque, sinon ils ne se parlent plus.</li>
+      <li>Taille minimale à l'écran : 22 px de haut pour la ligne. En dessous, utiliser l'icône seule.</li>
+      <li>Laisser autour du nom un espace vide au moins égal à la largeur d'un « S ».</li>
+      <li>Dans un texte courant, un SMS, une fiche Play Store ou un nom de domaine, on écrit simplement <strong>Disso</strong>, sans jeu de lettres.</li>
+    </ul>
+
+    <h3 style="margin-top:40px">À éviter</h3>
+    <div class="donts">
+      <div class="dont"><div class="wm">DI<span class="a">S</span><span class="b">S</span>O</div><p>La bonne version, pour comparer.</p></div>
+      <div class="dont"><div class="wm">DI<span class="a flip">S</span><span class="b" style="transform:none">S</span>O</div><p><strong>Non :</strong> les deux « S » se tournent le dos.</p></div>
+      <div class="dont"><div class="wm" style="letter-spacing:.14em">DI<span class="a">S</span><span class="b">S</span>O</div><p><strong>Non :</strong> lettres espacées, les « S » s'éloignent.</p></div>
+      <div class="dont"><div class="wm">DI<span class="b" style="transform:none">S</span><span class="a flip">S</span>O</div><p><strong>Non :</strong> couleurs inversées, le bleu ne parle pas.</p></div>
+      <div class="dont"><div class="stage"><span class="pair"><img src="1-symbole/symbole-couleur-fond-sombre.svg" alt=""><img src="3-nom/disso-couleur-fond-sombre.svg" alt=""></span></div><p><strong>Non :</strong> le symbole sur la même ligne que le nom.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>L'icône</h2>
+    <p>Deux personnes, l'une parle (safran, avec sa bulle), l'autre écoute (bleu, légèrement en retrait). Un fin espace sépare la tête des épaules et les deux silhouettes entre elles. L'icône sert là où le nom ne rentre pas : l'écran d'accueil du téléphone, l'onglet du navigateur, l'avatar de la discussion, les animations d'attente et de rencontre.</p>
+    <div class="boards">
+      <div class="board surface"><img src="2-icone-app/icone.svg" alt="Icône de l'app" width="150"><span class="cap">Icône de l'app · <code>2-icone-app/icone.svg</code></span></div>
+      <div class="board dark"><img src="1-symbole/symbole-couleur-fond-sombre.svg" alt="Symbole sur fond sombre" width="130"><span class="cap">Symbole seul, fond sombre · <code>1-symbole/symbole-couleur-fond-sombre.svg</code></span></div>
+      <div class="board white"><img src="1-symbole/symbole-couleur-fond-clair.svg" alt="Symbole sur fond clair" width="130"><span class="cap">Symbole seul, fond clair ou impression · <code>1-symbole/symbole-couleur-fond-clair.svg</code></span></div>
+    </div>
+    <ul class="rules">
+      <li>Ne jamais placer le symbole sur la même ligne que le nom. Quand il y a de la place pour les deux, utiliser le logo complet.</li>
+      <li>Ne pas changer les couleurs des deux personnages, ni les inverser.</li>
+      <li>Ne pas ajouter de contour, d'ombre ou de dégradé au symbole.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Le logo complet</h2>
+    <p>Le symbole au-dessus du nom. C'est la signature des grands formats : affiche, écran d'ouverture, présentation, vidéo, réseaux sociaux. Dans les petits espaces, on choisit l'un ou l'autre : le nom seul en en-tête, le symbole seul en icône.</p>
+    <div class="boards">
+      <div class="board dark"><img src="4-logo-complet/logo-complet-couleur-fond-sombre.svg" alt="Logo complet sur fond sombre" width="220"><span class="cap">Sur fond sombre · <code>4-logo-complet/logo-complet-couleur-fond-sombre.svg</code></span></div>
+      <div class="board light"><img src="4-logo-complet/logo-complet-couleur-fond-clair.svg" alt="Logo complet sur fond clair" width="220"><span class="cap">Sur fond clair · <code>4-logo-complet/logo-complet-couleur-fond-clair.svg</code></span></div>
+    </div>
+    <ul class="rules">
+      <li>Garder les proportions entre le symbole et le nom : ne jamais les agrandir l'un sans l'autre.</li>
+      <li>Toujours le symbole au-dessus, centré sur le nom.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Les versions une couleur</h2>
+    <p>Quand la couleur n'est pas possible : impression en une couleur, gravure, tampon, broderie, photo chargée, document officiel. Le dessin reste identique, seules les couleurs disparaissent. Chaque version existe pour le symbole, le nom et le logo complet.</p>
+    <div class="boards">
+      <div class="board dark"><img src="4-logo-complet/logo-complet-blanc.svg" alt="Logo complet blanc" width="190"><span class="cap">Blanc, sur fond foncé ou photo · <code>4-logo-complet/logo-complet-blanc.svg</code></span></div>
+      <div class="board light"><img src="4-logo-complet/logo-complet-indigo.svg" alt="Logo complet indigo" width="190"><span class="cap">Indigo, sur fond clair · <code>4-logo-complet/logo-complet-indigo.svg</code></span></div>
+      <div class="board white"><img src="4-logo-complet/logo-complet-noir.svg" alt="Logo complet noir" width="190"><span class="cap">Noir, pour l'impression · <code>4-logo-complet/logo-complet-noir.svg</code></span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>L'animation</h2>
+    <p>Les deux personnes arrivent, la bulle s'ouvre et les points s'écrivent, puis le nom monte et le second « S » se retourne vers le premier. Elle dure 5,4 secondes. On l'utilise au début ou à la fin d'une vidéo, sur l'écran d'ouverture, ou en publication.</p>
+    <div class="anim">
+      <figure><video src="6-animation/logo-anime-fond-sombre.mp4" autoplay loop muted playsinline width="1080" height="1080"></video><figcaption>Fond sombre · <code>logo-anime-fond-sombre.mp4</code></figcaption></figure>
+      <figure class="light"><video src="6-animation/logo-anime-fond-clair.mp4" autoplay loop muted playsinline width="1080" height="1080"></video><figcaption>Fond clair · <code>logo-anime-fond-clair.mp4</code></figcaption></figure>
+    </div>
+    <ul class="rules">
+      <li><strong>MP4</strong> : réseaux sociaux, WhatsApp, présentations. Existe en carré (sombre, clair) et en vertical 1080 × 1920 pour les stories.</li>
+      <li><strong>MOV transparent</strong> : pour le montage vidéo (Premiere, Final Cut, CapCut, After Effects), à poser sur n'importe quelle image.</li>
+      <li><strong>WebM transparent</strong> et <strong>SVG animé</strong> : pour un site web. Le SVG est le plus léger (9 Ko) et reste net à toutes les tailles.</li>
+      <li><strong>GIF</strong> : pour les e-mails et les messageries qui ne lisent pas la vidéo.</li>
+      <li>Ne pas accélérer l'animation, ni couper la fin : le retournement du « S » est le moment qui compte.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Les couleurs</h2>
+    <p>Trois couleurs portent la marque. Les variables sont dans <code>couleurs.css</code>.</p>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#121733;box-shadow:inset 0 0 0 1px #323B6E"></div><div class="info"><strong>Indigo nuit</strong><span>Le fond, le calme</span><div class="hex">#121733</div></div></div>
+      <div class="sw"><div class="chip" style="background:#F0B44C"></div><div class="info"><strong>Safran</strong><span>Celui qui parle, les boutons</span><div class="hex">#F0B44C</div></div></div>
+      <div class="sw"><div class="chip" style="background:#8E9BE6"></div><div class="info"><strong>Bleu écoute</strong><span>Celui qui écoute, fond sombre</span><div class="hex">#8E9BE6</div></div></div>
+      <div class="sw"><div class="chip" style="background:#6F7DD3"></div><div class="info"><strong>Bleu écoute, clair</strong><span>Le même bleu sur fond clair</span><div class="hex">#6F7DD3</div></div></div>
+    </div>
+    <div class="swatches neutrals">
+      <div class="sw"><div class="chip" style="background:#F3ECDF"></div><div class="info"><strong>Crème</strong><span>Texte sur fond sombre</span><div class="hex">#F3ECDF</div></div></div>
+      <div class="sw"><div class="chip" style="background:#171B38;box-shadow:inset 0 0 0 1px #323B6E"></div><div class="info"><strong>Encre</strong><span>Texte sur fond clair</span><div class="hex">#171B38</div></div></div>
+      <div class="sw"><div class="chip" style="background:#F3F4FA"></div><div class="info"><strong>Brume</strong><span>Fond du thème clair</span><div class="hex">#F3F4FA</div></div></div>
+      <div class="sw"><div class="chip" style="background:#1A2046;box-shadow:inset 0 0 0 1px #323B6E"></div><div class="info"><strong>Surface</strong><span>Cartes sur fond sombre</span><div class="hex">#1A2046</div></div></div>
+    </div>
+    <ul class="rules">
+      <li>Le texte posé sur le safran est toujours foncé (<code>#26190A</code>), jamais blanc.</li>
+      <li>Le vert (<code>#93D6B4</code>) sert seulement à dire « en ligne » ou « écouté ». Le rouge (<code>#F08A7A</code>) seulement aux alertes.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Les polices</h2>
+    <div class="type">
+      <div class="spec"><div class="s-name">DI<span style="color:var(--safran)">S</span><span style="color:var(--bleu);display:inline-block;transform:scaleX(-1)">S</span>O</div><div class="meta"><strong>Fraunces, graisse 750</strong>Le nom seulement. Le fichier fourni ne contient que les lettres D, I, S et O. La police complète est gratuite sur Google Fonts (licence libre OFL).</div></div>
+      <div class="spec"><div class="s-title">Qu'est-ce qui t'amène ?</div><div class="meta"><strong>Georgia</strong>Les titres. Chaleureux et posé, installé sur tous les appareils.</div></div>
+      <div class="spec"><div class="s-text">Quelqu'un t'écoute, sans te juger. Rien de ce que tu diras ne sera gardé.</div><div class="meta"><strong>Police du système</strong>Le texte courant, les boutons et les petits textes : celle du téléphone (Roboto sur Android, San Francisco sur iPhone).</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Les réseaux sociaux</h2>
+    <p>Des visuels prêts à publier, aux tailles exactes demandées par chaque réseau.</p>
+    <div class="social">
+      <figure><img src="5-reseaux-sociaux/photo-de-profil-1080.png" alt="Photo de profil"><figcaption>Photo de profil, tous réseaux (1080 × 1080). Le symbole tient dans le rond.</figcaption></figure>
+      <figure class="wide"><img src="5-reseaux-sociaux/apercu-de-lien-1200x630.png" alt="Aperçu de lien"><figcaption>Aperçu quand on partage le lien (WhatsApp, Facebook, LinkedIn), 1200 × 630</figcaption></figure>
+      <figure class="wide"><img src="5-reseaux-sociaux/couverture-facebook-1640x624.png" alt="Couverture Facebook"><figcaption>Couverture Facebook, 1640 × 624</figcaption></figure>
+      <figure class="tall"><img src="5-reseaux-sociaux/story-1080x1920.png" alt="Story"><figcaption>Story Instagram, WhatsApp, TikTok (1080 × 1920)</figcaption></figure>
+      <figure class="wide"><img src="5-reseaux-sociaux/banniere-x-1500x500.png" alt="Bannière X"><figcaption>Bannière X, 1500 × 500</figcaption></figure>
+      <figure class="wide"><img src="5-reseaux-sociaux/banniere-linkedin-1584x396.png" alt="Bannière LinkedIn"><figcaption>Bannière LinkedIn, 1584 × 396</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Le ton</h2>
+    <p>Disso parle comme un ami calme qui écoute. On tutoie, on fait des phrases courtes, on rassure sans promettre de miracle.</p>
+    <div class="voice">
+      <div class="say yes"><h3>On dit</h3><ul><li>Prends ton temps.</li><li>Ici, personne ne te juge.</li><li>Quelqu'un va arriver.</li><li>Pas besoin de solutions : être là suffit.</li></ul></div>
+      <div class="say no"><h3>On ne dit pas</h3><ul><li>Raconte-nous tout !</li><li>Trouve l'âme sœur.</li><li>Inscris-toi vite, offre limitée.</li><li>Tu as un problème ?</li></ul></div>
+    </div>
+    <ul class="rules">
+      <li>Jamais de vocabulaire de drague ou de rencontre amoureuse.</li>
+      <li>Jamais de question sur l'identité : ni nom, ni âge, ni quartier.</li>
+      <li>Écriture inclusive avec le point médian quand il faut (jugé·e), pour que chacun s'y retrouve.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Les fichiers</h2>
+    <p>Tout est rangé par dossier. Chaque dessin existe en SVG (vectoriel, net à toutes les tailles, à donner en priorité aux imprimeurs et designers) et en PNG à fond transparent.</p>
+    <div class="files">
+      <h3>1-symbole · les deux personnes seules</h3>
+      <div><a href="1-symbole/">1-symbole/</a><span>SVG et PNG (256 à 2048 px), en couleur pour fond sombre, couleur pour fond clair, blanc, indigo et noir</span></div>
+      <h3>2-icone-app · l'icône de l'application</h3>
+      <div><a href="2-icone-app/icone.svg">2-icone-app/icone.svg</a><span>L'icône aux coins arrondis, vectorielle</span></div>
+      <div><a href="2-icone-app/png/">2-icone-app/png/</a><span>De 16 à 1024 px, App Store (1024, carrée), iPhone (180), Android adaptative (512, et avant-plan 432)</span></div>
+      <div><a href="2-icone-app/favicon/">2-icone-app/favicon/</a><span>favicon.ico et PNG 16, 32, 48 px pour le site web</span></div>
+      <h3>3-nom · DISSO seul</h3>
+      <div><a href="3-nom/">3-nom/</a><span>SVG et PNG (600 à 2400 px) dans les cinq versions, plus deux PNG avec leur fond</span></div>
+      <h3>4-logo-complet · le symbole au-dessus du nom</h3>
+      <div><a href="4-logo-complet/">4-logo-complet/</a><span>SVG et PNG (500 à 2000 px) dans les cinq versions, plus deux PNG carrés avec leur fond</span></div>
+      <h3>5-reseaux-sociaux · prêts à publier</h3>
+      <div><a href="5-reseaux-sociaux/">5-reseaux-sociaux/</a><span>Photo de profil, aperçu de lien, story, couverture Facebook, bannières X et LinkedIn</span></div>
+      <h3>6-animation · le logo animé</h3>
+      <div><a href="6-animation/">6-animation/</a><span>MP4 (carré sombre, carré clair, vertical), MOV et WebM transparents, GIF, SVG animés</span></div>
+      <h3>7-police · la police du nom</h3>
+      <div><a href="7-police/fraunces-750-DISSO.woff2">7-police/fraunces-750-DISSO.woff2</a><span>Fraunces 750, lettres D, I, S, O seulement</span></div>
+      <h3>Couleurs</h3>
+      <div><a href="couleurs.css">couleurs.css</a><span>Toutes les couleurs en variables CSS</span></div>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

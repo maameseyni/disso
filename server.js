@@ -1,0 +1,1509 @@
+'use strict';
+/*
+ * Disso.
+ * Sert la PWA et l'administration, vérifie le numéro par SMS, met en relation
+ * « parler » et « écouter », relaie messages et vocaux sans les enregistrer.
+ * Comptes, sessions, notes, statistiques et pseudos : Supabase.
+ * Les discussions restent en mémoire et disparaissent avec elles.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const { checkText } = require('./public/filter.js');
+const { load: loadEnv, assertProduction } = require('./lib/env');
+const { normalizePhone } = require('./lib/phone');
+const { pullPartner } = require('./lib/queue');
+const { isBanned } = require('./lib/moderation');
+const { sendSms, codeMessage } = require('./lib/sms');
+
+loadEnv();
+assertProduction();
+
+const { create: createDb } = require('./lib/db');
+const db = createDb();
+
+const PORT = Number(process.env.PORT) || 3000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DATA_DIR = path.join(__dirname, 'data');
+
+const INACTIVITY_MS = Number(process.env.INACTIVITY_MS) || 10 * 60 * 1000;
+const RESUME_MS = Number(process.env.RESUME_MS) || 45 * 1000;
+const MAX_LOG = 300;
+const MAX_VOICE_SECONDS = 60;
+const MAX_VOICE_BASE64 = 1_400_000;
+const MAX_TEXT = 1000;
+const RATE_WINDOW_MS = 10_000;
+const RATE_MAX = 15;
+const RATING_TTL_MS = 30 * 60 * 1000;
+const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_HOUR_MAX = 5;
+
+const MAX_CLIENTS = Number(process.env.MAX_CLIENTS) || 2000;
+const MAX_PER_IP = Number(process.env.MAX_PER_IP) || 8;
+const MAX_QUEUE = Number(process.env.MAX_QUEUE) || 2000;
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 1000;
+const MAX_VOICE_RAM = Number(process.env.MAX_VOICE_RAM) || 64 * 1024 * 1024;
+
+const PSEUDO_MAX_LEN = 24;
+const PSEUDO_MAX_COUNT = 5000;
+const PSEUDO_CHARS = /^[\p{L}\p{N}][\p{L}\p{N} '’\-.]*$/u;
+const AUDIO_TYPE = /^audio\/(?:webm|ogg|mp4|mpeg|aac|x-m4a)(?:;\s*codecs="?[\w.\-]+"?)?$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const REPORT_REASONS = new Set(['insult', 'flirt', 'contact', 'threat', 'other']);
+const STAT_FIELDS = {
+  conversations: 'conversations',
+  messages: 'messages',
+  voices: 'voices',
+  blocked: 'blocked',
+  newUsers: 'new_users',
+  active: 'active',
+  ended: 'ended',
+  inactive: 'inactive',
+  duration: 'duration',
+  otpStarted: 'otp_started',
+  otpVerified: 'otp_verified',
+  logins: 'logins',
+};
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function loadSecret() {
+  if (process.env.PHONE_HMAC_KEY) {
+    const buf = Buffer.from(process.env.PHONE_HMAC_KEY, 'base64');
+    if (buf.length < 32) {
+      console.error('PHONE_HMAC_KEY doit être au moins 32 octets, encodés en base64.');
+      process.exit(1);
+    }
+    return buf;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    console.error('PHONE_HMAC_KEY manquante.');
+    process.exit(1);
+  }
+  const file = path.join(DATA_DIR, 'secret.key');
+  try {
+    return fs.readFileSync(file);
+  } catch {
+    const buf = crypto.randomBytes(32);
+    fs.writeFileSync(file, buf, { mode: 0o600 });
+    console.log('Clé des empreintes créée dans data/secret.key.');
+    console.log('Pour la production : PHONE_HMAC_KEY=' + buf.toString('base64'));
+    return buf;
+  }
+}
+
+const SECRET = loadSecret();
+
+// Le numéro est chiffré (AES-256-GCM) avec une clé tirée du secret du serveur.
+// La base seule ne permet pas de le lire ; seule l'administration le déchiffre.
+const PHONE_KEY = crypto.createHmac('sha256', SECRET).update('disso:phone-encryption:v1').digest();
+function encryptPhone(phone) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', PHONE_KEY, iv);
+  const ct = Buffer.concat([cipher.update(String(phone), 'utf8'), cipher.final()]);
+  return 'v1:' + Buffer.concat([iv, cipher.getAuthTag(), ct]).toString('base64');
+}
+function decryptPhone(enc) {
+  if (typeof enc !== 'string' || !enc.startsWith('v1:')) return null;
+  try {
+    const buf = Buffer.from(enc.slice(3), 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', PHONE_KEY, buf.subarray(0, 12));
+    decipher.setAuthTag(buf.subarray(12, 28));
+    return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+function loadAdminPassword() {
+  if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD;
+  const file = path.join(DATA_DIR, 'admin-password.txt');
+  try {
+    const existing = fs.readFileSync(file, 'utf8').trim();
+    if (existing) return existing;
+  } catch {
+    /* premier lancement */
+  }
+  const created = crypto.randomBytes(9).toString('base64url');
+  fs.writeFileSync(file, created + '\n', { mode: 0o600 });
+  console.log("Mot de passe d'administration créé : " + created + ' (data/admin-password.txt)');
+  return created;
+}
+
+const ADMIN_PASSWORD = loadAdminPassword();
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const phoneFingerprint = (e164) => crypto.createHmac('sha256', SECRET).update(e164).digest('hex');
+const safeEqual = (a, b) => {
+  const x = Buffer.from(sha256(String(a)));
+  const y = Buffer.from(sha256(String(b)));
+  return crypto.timingSafeEqual(x, y);
+};
+
+const DEFAULT_PSEUDO = 'Inconnu·e';
+let NAMES = [];
+
+function cleanName(n) {
+  return String(n).replace(/\s+/g, ' ').trim();
+}
+function validName(n) {
+  return n.length >= 2 && n.length <= PSEUDO_MAX_LEN && PSEUDO_CHARS.test(n) && checkText(n).ok;
+}
+function pickPseudos() {
+  if (NAMES.length < 2) return [DEFAULT_PSEUDO, DEFAULT_PSEUDO];
+  const a = crypto.randomInt(NAMES.length);
+  let b = crypto.randomInt(NAMES.length - 1);
+  if (b >= a) b += 1;
+  return [NAMES[a], NAMES[b]];
+}
+async function persistPseudos() {
+  await db.savePseudos(NAMES);
+}
+
+const dayKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+
+function count(field, n = 1) {
+  const column = STAT_FIELDS[field];
+  if (!column) return;
+  db.bump(dayKey(), column, n).catch((e) => console.error('stats', e.message));
+}
+function markActive(userId) {
+  const day = dayKey();
+  const key = day + ':' + userId;
+  if (markActive.seen.has(key)) return;
+  markActive.seen.add(key);
+  db.markActive(day, userId)
+    .then((fresh) => (fresh ? db.bump(day, 'active', 1) : null))
+    .catch((e) => {
+      markActive.seen.delete(key);
+      console.error('actif', e.message);
+    });
+}
+markActive.seen = new Set();
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+    "media-src 'self' blob:; connect-src 'self' ws: wss:; worker-src 'self'; frame-ancestors 'none'",
+};
+if (process.env.TRUST_PROXY === '1') {
+  SECURITY_HEADERS['Strict-Transport-Security'] = 'max-age=15552000';
+}
+
+function serveStatic(req, res, urlPath) {
+  if (urlPath === '/') urlPath = '/index.html';
+  if (urlPath === '/admin' || urlPath === '/admin/') urlPath = '/admin.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, urlPath));
+  if (!file.startsWith(PUBLIC_DIR + path.sep) && file !== PUBLIC_DIR) {
+    res.writeHead(404).end();
+    return;
+  }
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
+      res.end('Introuvable');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+      ...SECURITY_HEADERS,
+    });
+    res.end(data);
+  });
+}
+
+function json(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+  res.end(JSON.stringify(obj));
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let size = 0;
+    const chunks = [];
+    let settled = false;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      resolve(v);
+    };
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 64_000) {
+        req.destroy();
+        done(null);
+      } else chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        done(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        done(null);
+      }
+    });
+    req.on('error', () => done(null));
+  });
+}
+
+function limiter(max, windowMs) {
+  const hits = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) if (now - v.start > windowMs) hits.delete(k);
+  }, windowMs).unref();
+  return (ip) => {
+    const now = Date.now();
+    let h = hits.get(ip);
+    if (!h || now - h.start > windowMs) hits.set(ip, (h = { start: now, n: 0 }));
+    h.n += 1;
+    return h.n <= max;
+  };
+}
+const otpStartLimit = limiter(10, 10 * 60 * 1000);
+const otpVerifyLimit = limiter(20, 10 * 60 * 1000);
+const adminLimit = limiter(8, 10 * 60 * 1000);
+
+function ipOf(req) {
+  if (process.env.TRUST_PROXY === '1') {
+    const raw = req.headers['fly-client-ip'] || req.headers['x-forwarded-for'];
+    if (typeof raw === 'string' && raw) return raw.split(',')[0].trim().slice(0, 80);
+  }
+  return req.socket.remoteAddress || '?';
+}
+
+async function apiOtpStart(req, res) {
+  if (!otpStartLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
+  const body = await readBody(req);
+  const phone = normalizePhone(body && body.phone);
+  if (!phone) return json(res, 400, { error: 'Ce numéro ne semble pas valide.' });
+  const fp = phoneFingerprint(phone);
+  const phoneEnc = encryptPhone(phone);
+  if ((await db.otpCount(fp, Date.now() - 60 * 60 * 1000)) >= OTP_HOUR_MAX) {
+    return json(res, 429, { error: 'Trop de codes pour ce numéro. Réessaie dans une heure.' });
+  }
+  const known = await db.userExists(fp);
+  if (!known) count('otpStarted');
+  // Temporaire, en attendant l'API SMS : le numéro suffit, sans code
+  if (process.env.SMS_PROVIDER === 'none') {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const created = await db.createSession(sha256(token), fp, Date.now() + db.sessionMs, phoneEnc);
+    if (created.isNew) {
+      count('otpVerified');
+      count('newUsers');
+    } else count('logins');
+    return json(res, 200, { token, isNew: created.isNew });
+  }
+  // En local, sans vrai SMS, le code est toujours 12345. Jamais en production.
+  const devCode = (process.env.SMS_PROVIDER || 'console') === 'console' && process.env.NODE_ENV !== 'production';
+  const code = devCode ? '12345' : String(crypto.randomInt(0, 100_000)).padStart(5, '0');
+  const id = crypto.randomUUID();
+  const codeHash = crypto.createHmac('sha256', SECRET).update(id + ':' + code).digest('hex');
+  await db.createOtp({
+    id,
+    phoneHash: fp,
+    phoneEnc,
+    codeHash,
+    expiresAt: Date.now() + OTP_TTL_MS,
+    createdAt: Date.now(),
+  });
+  try {
+    await sendSms(phone, codeMessage(code));
+  } catch (e) {
+    await db.deleteOtp(id).catch(() => {});
+    console.error('sms', e.message);
+    return json(res, 502, { error: 'Impossible d\'envoyer le code pour le moment.' });
+  }
+  json(res, 200, { challengeId: id });
+}
+
+async function apiOtpVerify(req, res) {
+  if (process.env.SMS_PROVIDER === 'none') return json(res, 404, { error: 'Introuvable.' });
+  if (!otpVerifyLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
+  const body = await readBody(req);
+  const id = body && typeof body.challengeId === 'string' ? body.challengeId : '';
+  const code = body && typeof body.code === 'string' ? body.code.trim() : '';
+  const bad = () => json(res, 401, { error: 'Code incorrect ou expiré.' });
+  if (!UUID.test(id) || !/^\d{5}$/.test(code)) return bad();
+  const row = await db.readOtp(id);
+  if (!row || row.consumedAt || row.expiresAt < Date.now()) return bad();
+  const codeHash = crypto.createHmac('sha256', SECRET).update(id + ':' + code).digest('hex');
+  if (!safeEqual(codeHash, row.codeHash)) {
+    await db.addOtpAttempt(id);
+    return bad();
+  }
+  await db.consumeOtp(id);
+  const token = crypto.randomBytes(32).toString('base64url');
+  const created = await db.createSession(sha256(token), row.phoneHash, Date.now() + db.sessionMs, row.phoneEnc);
+  if (created.isNew) count('otpVerified');
+  else count('logins');
+  if (created.isNew) count('newUsers');
+  json(res, 200, { token, isNew: created.isNew });
+}
+
+async function apiLogout(req, res) {
+  const body = await readBody(req);
+  const token = body && typeof body.token === 'string' ? body.token : '';
+  if (token) {
+    const userId = await db.userFromTokenHash(sha256(token));
+    if (userId) disconnectUser(userId);
+    await db.deleteSession(sha256(token));
+  }
+  json(res, 200, { ok: true });
+}
+
+async function apiDeleteAccount(req, res) {
+  const body = await readBody(req);
+  const token = body && typeof body.token === 'string' ? body.token : '';
+  const userId = token ? await db.userFromTokenHash(sha256(token)) : null;
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  disconnectUser(userId);
+  await db.deleteUser(userId);
+  json(res, 200, { ok: true });
+}
+
+const adminSessions = new Map();
+
+/** Repère d'appareil : une empreinte courte de l'adresse IP, jamais l'adresse elle-même. */
+function deviceOf(req) {
+  return crypto.createHmac('sha256', SECRET).update('admin-device:' + ipOf(req)).digest('hex').slice(0, 6);
+}
+function maskPhone(phone) {
+  if (!phone) return '';
+  const d = phone.replace(/\D/g, '');
+  return `+${d.slice(0, d.length - 9)} ${d.slice(-9, -7)} ••• •• ${d.slice(-2)}`;
+}
+async function accountLabel(id) {
+  const u = (await db.listUsers()).find((x) => x.id === id);
+  const phone = u ? decryptPhone(u.phoneEnc) : null;
+  return phone ? `${maskPhone(phone)} (${id.slice(0, 8)})` : `Compte ${id.slice(0, 8)}`;
+}
+function logAdmin(req, action, target, detail) {
+  db.addAdminLog({ action, target: target || '', detail: detail ? String(detail).slice(0, 300) : '', origin: deviceOf(req) })
+    .catch((e) => console.error('journal', e.message));
+}
+const viewedAccounts = new Set();
+
+function isAdmin(req) {
+  const h = req.headers.authorization || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!token) return false;
+  const k = sha256(token);
+  const exp = adminSessions.get(k);
+  if (!exp || exp < Date.now()) {
+    adminSessions.delete(k);
+    return false;
+  }
+  return true;
+}
+
+async function apiAdminLogin(req, res) {
+  if (!adminLimit(ipOf(req))) return json(res, 429, { error: 'Trop d\'essais. Réessaie dans quelques minutes.' });
+  const body = await readBody(req);
+  if (!body || typeof body.password !== 'string' || !safeEqual(body.password, ADMIN_PASSWORD)) {
+    logAdmin(req, 'login_failed');
+    return json(res, 401, { error: 'Mot de passe incorrect.' });
+  }
+  logAdmin(req, 'login');
+  const token = crypto.randomBytes(32).toString('base64url');
+  adminSessions.set(sha256(token), Date.now() + ADMIN_SESSION_MS);
+  json(res, 200, { token });
+}
+
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function dashboard(days = 30) {
+  const p = periodOf(PERIODS.has(days) ? days : 30);
+  const snap = await db.snapshot();
+  const ratings = await db.flaggedRatings();
+  const todayKey = dayKey();
+  const byDay = new Map(snap.days.map((d) => [String(d.day).slice(0, 10), d]));
+  const today = byDay.get(todayKey) || {};
+  const lastDays = [];
+  for (let i = 29; i >= 0; i--) {
+    const k = dayKey(Date.now() - i * 86_400_000);
+    const d = byDay.get(k) || {};
+    lastDays.push({
+      day: k,
+      conversations: num(d.conversations),
+      active: num(d.active),
+      newUsers: num(d.new_users),
+    });
+  }
+  const total = { conversations: 0, messages: 0, voices: 0, blocked: 0, ended: 0, inactive: 0, duration: 0 };
+  for (const d of snap.days) {
+    total.conversations += num(d.conversations);
+    total.messages += num(d.messages);
+    total.voices += num(d.voices);
+    total.blocked += num(d.blocked);
+    total.ended += num(d.ended);
+    total.inactive += num(d.inactive);
+    total.duration += num(d.duration);
+  }
+  let rated = 0;
+  let ratingSum = 0;
+  let judged = 0;
+  let banned = 0;
+  const flagged = [];
+  for (const r of ratings) {
+    const countN = num(r.count);
+    const sum = num(r.sum);
+    const judgedN = num(r.judged);
+    const row = { count: countN, sum, judged: judgedN };
+    rated += countN;
+    ratingSum += sum;
+    judged += judgedN;
+    const ban = isBanned(row);
+    if (ban) banned += 1;
+    if (ban || judgedN > 0 || (countN >= 3 && sum / countN < 3)) {
+      flagged.push({
+        id: r.user_id,
+        ref: String(r.user_id).slice(0, 8),
+        count: countN,
+        avg: countN ? sum / countN : 0,
+        judged: judgedN,
+        banned: ban,
+      });
+    }
+  }
+  flagged.sort((a, b) => Number(b.banned) - Number(a.banned) || b.judged - a.judged || a.avg - b.avg);
+  const hours = Array(24).fill(0);
+  for (const h of snap.hours) hours[num(h.hour)] = num(h.conversations);
+  let online = 0;
+  for (const ws of wss.clients) if (ws.c && ws.c.userId && !ws.c.kicked) online += 1;
+  return {
+    now: {
+      online,
+      speakersWaiting: speakQueue.length,
+      listenersWaiting: listenQueue.length,
+      conversations: rooms.size,
+    },
+    users: { total: snap.userCount, activeToday: num(today.active), newToday: num(today.new_users) },
+    today: {
+      conversations: num(today.conversations),
+      messages: num(today.messages),
+      voices: num(today.voices),
+      blocked: num(today.blocked),
+    },
+    total: {
+      conversations: total.conversations,
+      messages: total.messages,
+      voices: total.voices,
+      blocked: total.blocked,
+      avgDurationMin: total.ended ? total.duration / total.ended / 60000 : 0,
+      inactiveShare: total.ended ? total.inactive / total.ended : 0,
+    },
+    listeners: { ratings: rated, avg: rated ? ratingSum / rated : 0, judged, banned, flagged: flagged.slice(0, 30) },
+    hours,
+    lastDays,
+    period: { days: p.days, start: p.start, prevStart: p.prevStart, prevEnd: p.prevEnd },
+    funnel: await funnelStats(p, snap),
+    chats: await chatStats(p),
+    waits: await waitStats(p),
+    accounts: await accountStats(),
+    pseudos: NAMES.length,
+    inactivityMin: INACTIVITY_MS / 60000,
+  };
+}
+
+const DAY_MS = 86_400_000;
+const DURATION_BUCKETS = [
+  { label: 'moins d\'1 min', max: 60_000 },
+  { label: '1 à 3 min', max: 180_000 },
+  { label: '3 à 5 min', max: 300_000 },
+  { label: '5 à 10 min', max: 600_000 },
+  { label: '10 à 20 min', max: 1_200_000 },
+  { label: '20 à 40 min', max: 2_400_000 },
+  { label: 'plus de 40 min', max: Infinity },
+];
+
+function quantile(sorted, q) {
+  if (!sorted.length) return 0;
+  const i = Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))));
+  return sorted[i];
+}
+
+const PERIODS = new Set([1, 7, 30, 90]);
+function periodOf(days) {
+  const now = Date.now();
+  const start = days === 1 ? new Date(dayKey(now) + 'T00:00:00Z').getTime() : now - days * DAY_MS;
+  const shift = days === 1 ? DAY_MS : now - start;
+  return { days, now, start, prevStart: start - shift, prevEnd: now - shift };
+}
+function chatSummary(list) {
+  const real = list.filter((c) => c.exchanged);
+  const realDur = real.map((c) => c.durationMs).sort((a, b) => a - b);
+  return {
+    count: list.length,
+    real: real.length,
+    exchangeRate: list.length ? real.length / list.length : 0,
+    avgMs: realDur.length ? realDur.reduce((t, x) => t + x, 0) / realDur.length : 0,
+    medianMs: quantile(realDur, 0.5),
+    totalMs: list.reduce((t, c) => t + c.durationMs, 0),
+    avgMessages: real.length ? real.reduce((t, c) => t + c.messages, 0) / real.length : 0,
+  };
+}
+
+async function chatStats(p) {
+  const all = await db.listChats(Math.min(p.prevStart, Date.now() - 14 * DAY_MS));
+  const list = all.filter((c) => c.startedAt >= p.start);
+  const prevList = all.filter((c) => c.startedAt >= p.prevStart && c.startedAt < p.prevEnd);
+  const durations = list.map((c) => c.durationMs).sort((a, b) => a - b);
+  const real = list.filter((c) => c.exchanged);
+  const realDur = real.map((c) => c.durationMs).sort((a, b) => a - b);
+  const sum = (arr, f) => arr.reduce((t, x) => t + f(x), 0);
+  const causes = { speaker: 0, listener: 0, left: 0, inactive: 0, deleted: 0, shutdown: 0, blocked: 0 };
+  for (const c of list) causes[c.cause] = (causes[c.cause] || 0) + 1;
+  const buckets = DURATION_BUCKETS.map((b) => ({ label: b.label, count: 0 }));
+  for (const c of real) {
+    const i = DURATION_BUCKETS.findIndex((b) => c.durationMs < b.max);
+    buckets[i].count += 1;
+  }
+  const days = [];
+  const byDay = new Map();
+  const nDays = Math.max(p.days, 14);
+  for (let i = nDays - 1; i >= 0; i--) {
+    const k = dayKey(Date.now() - i * DAY_MS);
+    const row = { day: k, count: 0, real: 0, durationMs: 0 };
+    byDay.set(k, row);
+    days.push(row);
+  }
+  for (const c of all) {
+    const row = byDay.get(dayKey(c.startedAt));
+    if (!row) continue;
+    row.count += 1;
+    if (c.exchanged) {
+      row.real += 1;
+      row.durationMs += c.durationMs;
+    }
+  }
+  const weekdays = Array(7).fill(0);
+  for (const c of list) weekdays[new Date(c.startedAt).getUTCDay()] += 1;
+  // Carte de chaleur : jour de la semaine (0 = dimanche) × heure de Dakar
+  const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const c of list) {
+    const d = new Date(c.startedAt);
+    heat[d.getUTCDay()][d.getUTCHours()] += 1;
+  }
+  const last7 = all.filter((c) => c.startedAt >= Date.now() - 7 * DAY_MS);
+  const prev7 = all.filter((c) => c.startedAt >= Date.now() - 14 * DAY_MS && c.startedAt < Date.now() - 7 * DAY_MS);
+  return {
+    windowDays: p.days,
+    prev: chatSummary(prevList),
+    count: list.length,
+    real: real.length,
+    exchangeRate: list.length ? real.length / list.length : 0,
+    avgMs: realDur.length ? sum(realDur, (x) => x) / realDur.length : 0,
+    avgAllMs: durations.length ? sum(durations, (x) => x) / durations.length : 0,
+    medianMs: quantile(realDur, 0.5),
+    p90Ms: quantile(realDur, 0.9),
+    longestMs: realDur.length ? realDur[realDur.length - 1] : 0,
+    totalMs: sum(list, (c) => c.durationMs),
+    avgMessages: real.length ? sum(real, (c) => c.messages) / real.length : 0,
+    avgVoices: real.length ? sum(real, (c) => c.voices) / real.length : 0,
+    voiceShare: sum(list, (c) => c.messages + c.voices) ? sum(list, (c) => c.voices) / sum(list, (c) => c.messages + c.voices) : 0,
+    withBlocked: list.filter((c) => c.blocked > 0).length,
+    causes,
+    buckets,
+    days: days.map((d) => ({ day: d.day, count: d.count, real: d.real, avgMs: d.real ? d.durationMs / d.real : 0 })),
+    weekdays,
+    heat,
+    week: { count: last7.length, prev: prev7.length },
+  };
+}
+
+/** Parcours : numéro saisi, code validé, compte créé, première discussion, retour. */
+async function funnelStats(p, snap) {
+  // Les compteurs du jour sont par journée : la période en jours calendaires, aujourd'hui compris,
+  // et la période d'avant juste derrière, sans jour en commun.
+  const today = dayKey();
+  const from = dayKey(Date.now() - (p.days - 1) * DAY_MS);
+  const prevTo = dayKey(Date.now() - p.days * DAY_MS);
+  const prevFrom = dayKey(Date.now() - (2 * p.days - 1) * DAY_MS);
+  const sumDays = (a, b, f) => snap.days.filter((d) => { const k = String(d.day).slice(0, 10); return k >= a && k <= b; }).reduce((t, d) => t + num(d[f]), 0);
+  const all = await db.listUsers();
+  const users = all.filter((u) => u.created >= p.start);
+  const prevUsers = all.filter((u) => u.created >= p.prevStart && u.created < p.prevEnd);
+  const chatted = users.filter((u) => u.spoke + u.listened > 0);
+  const back = users.filter((u) => u.spoke + u.listened >= 2);
+  return {
+    started: sumDays(from, today, 'otp_started'),
+    verified: sumDays(from, today, 'otp_verified'),
+    logins: sumDays(from, today, 'logins'),
+    created: users.length,
+    chatted: chatted.length,
+    returned: back.length,
+    speakFirst: chatted.filter((u) => u.spoke > 0).length,
+    listenFirst: chatted.filter((u) => u.listened > 0).length,
+    prev: { started: sumDays(prevFrom, prevTo, 'otp_started'), created: prevUsers.length, chatted: prevUsers.filter((u) => u.spoke + u.listened > 0).length },
+  };
+}
+
+async function waitStats(p) {
+  const all = await db.listWaits(p.prevStart);
+  const list = all.filter((w) => w.joinedAt >= p.start);
+  const prevList = all.filter((w) => w.joinedAt < p.prevEnd);
+  const sorted = (arr) => arr.slice().sort((a, b) => a - b);
+  const role = (r, src = list) => {
+    const all = src.filter((w) => w.role === r);
+    const matched = all.filter((w) => w.outcome === 'matched');
+    const left = all.filter((w) => w.outcome === 'left');
+    const mw = sorted(matched.map((w) => w.waitedMs));
+    const lw = sorted(left.map((w) => w.waitedMs));
+    const avg = (a) => (a.length ? a.reduce((t, x) => t + x, 0) / a.length : 0);
+    return {
+      count: all.length,
+      matched: matched.length,
+      left: left.length,
+      leftRate: all.length ? left.length / all.length : 0,
+      instant: matched.filter((w) => w.waitedMs < 3000).length,
+      avgMs: avg(mw),
+      medianMs: quantile(mw, 0.5),
+      p90Ms: quantile(mw, 0.9),
+      maxMs: mw.length ? mw[mw.length - 1] : 0,
+      avgLeftMs: avg(lw),
+    };
+  };
+  const hours = Array.from({ length: 24 }, () => ({ speakLeft: 0, speakCount: 0, speakWaitMs: 0, speakMatched: 0 }));
+  for (const w of list) {
+    if (w.role !== 'speak') continue;
+    const h = hours[new Date(w.joinedAt).getUTCHours()];
+    h.speakCount += 1;
+    if (w.outcome === 'left') h.speakLeft += 1;
+    else {
+      h.speakMatched += 1;
+      h.speakWaitMs += w.waitedMs;
+    }
+  }
+  return {
+    windowDays: p.days,
+    prev: { speak: role('speak', prevList) },
+    speak: role('speak'),
+    listen: role('listen'),
+    hours: hours.map((h) => ({ left: h.speakLeft, count: h.speakCount, avgMs: h.speakMatched ? h.speakWaitMs / h.speakMatched : 0 })),
+  };
+}
+
+async function accountStats() {
+  const users = await db.listUsers();
+  const now = Date.now();
+  const since = (d) => now - d * DAY_MS;
+  let spokeOnly = 0;
+  let listenedOnly = 0;
+  let both = 0;
+  let never = 0;
+  for (const u of users) {
+    if (u.spoke && u.listened) both += 1;
+    else if (u.spoke) spokeOnly += 1;
+    else if (u.listened) listenedOnly += 1;
+    else never += 1;
+  }
+  return {
+    total: users.length,
+    withPhone: users.filter((u) => u.phoneEnc).length,
+    new7: users.filter((u) => u.created >= since(7)).length,
+    new30: users.filter((u) => u.created >= since(30)).length,
+    active1: users.filter((u) => u.lastSeen && u.lastSeen >= since(1)).length,
+    active7: users.filter((u) => u.lastSeen && u.lastSeen >= since(7)).length,
+    active30: users.filter((u) => u.lastSeen && u.lastSeen >= since(30)).length,
+    spokeOnly,
+    listenedOnly,
+    both,
+    never,
+    returning: users.filter((u) => u.spoke + u.listened >= 2).length,
+  };
+}
+
+async function adminUsers() {
+  const [users, ratings, reports] = await Promise.all([db.listUsers(), db.flaggedRatings(), db.listReports()]);
+  const byUser = new Map(ratings.map((r) => [r.user_id, r]));
+  const reportsOf = new Map();
+  for (const r of reports) {
+    const x = reportsOf.get(r.reportedId) || { all: 0, open: 0 };
+    x.all += 1;
+    if (r.status === 'open') x.open += 1;
+    reportsOf.set(r.reportedId, x);
+  }
+  const online = new Set();
+  const inChat = new Set();
+  for (const ws of wss.clients) {
+    if (!ws.c || !ws.c.userId) continue;
+    online.add(ws.c.userId);
+    if (ws.c.state === 'chat') inChat.add(ws.c.userId);
+  }
+  return {
+    users: users.map((u) => {
+      const r = byUser.get(u.id);
+      const row = r ? { count: num(r.count), sum: num(r.sum), judged: num(r.judged) } : null;
+      return {
+        id: u.id,
+        ref: String(u.id).slice(0, 8),
+        phone: decryptPhone(u.phoneEnc),
+        created: u.created,
+        lastSeen: u.lastSeen,
+        lastChat: u.lastChat,
+        spoke: u.spoke,
+        listened: u.listened,
+        talkMs: u.talkMs,
+        ratings: row ? row.count : 0,
+        avg: row && row.count ? row.sum / row.count : null,
+        judged: row ? row.judged : 0,
+        banned: row ? isBanned(row) : false,
+        blocked: !!u.blockedAt,
+        blockedAt: u.blockedAt,
+        blockedReason: u.blockedReason,
+        online: online.has(u.id),
+        inChat: inChat.has(u.id),
+        reports: (reportsOf.get(u.id) || {}).all || 0,
+        openReports: (reportsOf.get(u.id) || {}).open || 0,
+        contactAttempts: u.contactAttempts || 0,
+      };
+    }),
+  };
+}
+
+/** Signalements regroupés par compte signalé. Jamais celui qui signale. */
+async function adminModeration(days = 30) {
+  const p = periodOf(PERIODS.has(days) ? days : 30);
+  const [reports, { users }] = await Promise.all([db.listReports(), adminUsers()]);
+  const userById = new Map(users.map((u) => [u.id, u]));
+  const groups = new Map();
+  const reasons = { insult: 0, flirt: 0, contact: 0, threat: 0, other: 0 };
+  const since30 = p.start;
+  let last30 = 0;
+  let handled30 = 0;
+  for (const r of reports) {
+    if (r.at >= since30) {
+      last30 += 1;
+      reasons[r.reason] = (reasons[r.reason] || 0) + 1;
+      if (r.status !== 'open') handled30 += 1;
+    }
+    if (r.status !== 'open') continue;
+    const u = userById.get(r.reportedId);
+    if (!u) continue;
+    const g = groups.get(u.id) || { user: u, count: 0, first: r.at, last: r.at, reasons: {}, roles: { speaker: 0, listener: 0 } };
+    g.count += 1;
+    g.first = Math.min(g.first, r.at);
+    g.last = Math.max(g.last, r.at);
+    g.reasons[r.reason] = (g.reasons[r.reason] || 0) + 1;
+    g.roles[r.role] += 1;
+    groups.set(u.id, g);
+  }
+  const open = [...groups.values()].sort((a, b) => b.count - a.count || b.last - a.last);
+
+  // Comptes à surveiller : des signaux faibles qui, ensemble, méritent un regard.
+  const watch = [];
+  for (const u of users) {
+    if (u.blocked) continue;
+    const signals = [];
+    let score = 0;
+    if (u.openReports) { signals.push({ k: 'reports', t: `${u.openReports} signalement${u.openReports > 1 ? 's' : ''} à traiter` }); score += u.openReports * 4; }
+    const oldReports = u.reports - u.openReports;
+    if (oldReports >= 2) { signals.push({ k: 'past', t: `${oldReports} anciens signalements` }); score += oldReports * 2; }
+    if (u.contactAttempts >= 3) { signals.push({ k: 'contact', t: `${u.contactAttempts} contacts bloqués` }); score += Math.min(u.contactAttempts, 12); }
+    if (u.judged) { signals.push({ k: 'judged', t: `jugé·e par ${u.judged} personne${u.judged > 1 ? 's' : ''}` }); score += u.judged * 3; }
+    if (u.ratings >= 3 && u.avg != null && u.avg < 3) { signals.push({ k: 'low', t: `note de ${u.avg.toFixed(1).replace('.', ',')} / 5` }); score += 3; }
+    if (u.banned) { signals.push({ k: 'banned', t: 'exclu de l\'écoute' }); score += 2; }
+    if (score >= 3) watch.push({ user: u, score, signals });
+  }
+  watch.sort((a, b) => b.score - a.score);
+
+  return {
+    watch: watch.slice(0, 50),
+    open,
+    openCount: open.reduce((t, g) => t + g.count, 0),
+    last30,
+    handled30,
+    reasons,
+  };
+}
+
+async function apiAdmin(req, res, urlPath) {
+  if (urlPath === '/api/admin/login' && req.method === 'POST') return apiAdminLogin(req, res);
+  if (!isAdmin(req)) return json(res, 401, { error: 'Connexion requise.' });
+  if (urlPath === '/api/admin/stats' && req.method === 'GET') {
+    const days = Number(new URL(req.url, 'http://localhost').searchParams.get('days')) || 30;
+    return json(res, 200, await dashboard(days));
+  }
+  const noteView = () => {
+    const k = sha256((req.headers.authorization || '').slice(7));
+    if (viewedAccounts.has(k)) return;
+    viewedAccounts.add(k);
+    logAdmin(req, 'view_accounts', '', 'Liste des comptes et des numéros');
+  };
+  if (urlPath === '/api/admin/users' && req.method === 'GET') {
+    noteView();
+    return json(res, 200, await adminUsers());
+  }
+  if (urlPath === '/api/admin/log' && req.method === 'GET') return json(res, 200, { log: await db.listAdminLog(300) });
+  if (urlPath === '/api/admin/moderation' && req.method === 'GET') {
+    noteView();
+    const days = Number(new URL(req.url, 'http://localhost').searchParams.get('days')) || 30;
+    return json(res, 200, await adminModeration(days));
+  }
+  if (urlPath === '/api/admin/reports/handle' && req.method === 'POST') {
+    const body = await readBody(req);
+    const id = body && typeof body.id === 'string' ? body.id : '';
+    const action = body && body.action;
+    if (!UUID.test(id) || (action !== 'dismiss' && action !== 'block')) return json(res, 400, { error: 'Demande invalide.' });
+    const ids = (await db.listReports()).filter((r) => r.reportedId === id && r.status === 'open').map((r) => r.id);
+    if (action === 'block') {
+      const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : 'Signalements';
+      if (!(await db.setBlocked(id, reason))) return json(res, 404, { error: 'Compte introuvable.' });
+      disconnectUser(id, 'blocked');
+    }
+    const n = await db.setReportsStatus(ids, action === 'block' ? 'actioned' : 'dismissed');
+    logAdmin(req, action === 'block' ? 'reports_block' : 'reports_dismiss', await accountLabel(id), `${n} signalement${n > 1 ? 's' : ''}`);
+    return json(res, 200, { ok: true, handled: n });
+  }
+  const detail = /^\/api\/admin\/users\/([0-9a-f-]{36})$/i.exec(urlPath);
+  if (detail && req.method === 'GET') {
+    const all = (await adminUsers()).users;
+    const user = all.find((u) => u.id === detail[1]);
+    if (!user) return json(res, 404, { error: 'Compte introuvable.' });
+    logAdmin(req, 'view_account', user.phone ? `${maskPhone(user.phone)} (${user.ref})` : `Compte ${user.ref}`);
+    const since = dayKey(Date.now() - 29 * DAY_MS);
+    const act = await db.userActivity(user.id, since);
+    const byDay = new Map(act.map((a) => [a.day, a]));
+    const days = [];
+    for (let i = 29; i >= 0; i--) {
+      const k = dayKey(Date.now() - i * DAY_MS);
+      const a = byDay.get(k) || { spoke: 0, listened: 0, talkMs: 0 };
+      days.push({ day: k, spoke: a.spoke, listened: a.listened, talkMs: a.talkMs });
+    }
+    return json(res, 200, { user, days });
+  }
+  if (urlPath === '/api/admin/users/block' || urlPath === '/api/admin/users/unblock' || urlPath === '/api/admin/users/delete') {
+    if (req.method !== 'POST') return json(res, 405, { error: 'Méthode non permise.' });
+    const body = await readBody(req);
+    const id = body && typeof body.id === 'string' ? body.id : '';
+    if (!UUID.test(id)) return json(res, 400, { error: 'Compte invalide.' });
+    const label = await accountLabel(id);
+    if (urlPath.endsWith('/block')) {
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      logAdmin(req, 'block', label, reason);
+      if (!(await db.setBlocked(id, reason))) return json(res, 404, { error: 'Compte introuvable.' });
+      disconnectUser(id, 'blocked');
+      console.log('admin : compte exclu', id.slice(0, 8));
+      return json(res, 200, { ok: true });
+    }
+    if (urlPath.endsWith('/unblock')) {
+      if (!(await db.setBlocked(id, null))) return json(res, 404, { error: 'Compte introuvable.' });
+      logAdmin(req, 'unblock', label);
+      console.log('admin : compte réintégré', id.slice(0, 8));
+      return json(res, 200, { ok: true });
+    }
+    disconnectUser(id, 'deleted');
+    if (!(await db.deleteUser(id))) return json(res, 404, { error: 'Compte introuvable.' });
+    logAdmin(req, 'delete', label);
+    console.log('admin : compte supprimé', id.slice(0, 8));
+    return json(res, 200, { ok: true });
+  }
+
+  if (urlPath === '/api/admin/pseudos') {
+    if (req.method === 'GET') return json(res, 200, { noms: NAMES });
+    const body = await readBody(req);
+    if (!body) return json(res, 400, { error: 'Requête invalide.' });
+    if (req.method === 'POST') {
+      const list = Array.isArray(body.noms) ? body.noms : String(body.noms || '').split(/[\n,;]+/);
+      const existing = new Set(NAMES.map((n) => n.toLocaleLowerCase('fr')));
+      const added = [];
+      const refused = [];
+      const duplicates = [];
+      for (const n of list.slice(0, 1000)) {
+        const name = cleanName(n);
+        if (!name) continue;
+        const key = name.toLocaleLowerCase('fr');
+        if (!validName(name)) refused.push(name);
+        else if (existing.has(key)) duplicates.push(name);
+        else if (NAMES.length >= PSEUDO_MAX_COUNT) refused.push(name);
+        else {
+          existing.add(key);
+          NAMES.push(name);
+          added.push(name);
+        }
+      }
+      if (added.length) {
+        await persistPseudos();
+        logAdmin(req, 'pseudos_add', '', added.slice(0, 20).join(', ') + (added.length > 20 ? ` (+${added.length - 20})` : ''));
+      }
+      return json(res, 200, { noms: NAMES, added, refused, duplicates });
+    }
+    if (req.method === 'DELETE') {
+      const remove = new Set((Array.isArray(body.noms) ? body.noms : [body.nom]).map((n) => String(n)));
+      const before = NAMES.length;
+      NAMES = NAMES.filter((n) => !remove.has(n));
+      if (NAMES.length !== before) {
+        await persistPseudos();
+        logAdmin(req, 'pseudos_remove', '', [...remove].slice(0, 20).join(', '));
+      }
+      return json(res, 200, { noms: NAMES, removed: before - NAMES.length });
+    }
+  }
+
+  if (urlPath === '/api/admin/listeners/reset' && req.method === 'POST') {
+    const body = await readBody(req);
+    const id = body && typeof body.id === 'string' ? body.id : '';
+    if (!UUID.test(id) || !(await db.resetRating(id))) return json(res, 404, { error: 'Écouteur introuvable.' });
+    logAdmin(req, 'listener_reset', await accountLabel(id));
+    return json(res, 200, { ok: true });
+  }
+  json(res, 404, { error: 'Introuvable.' });
+}
+
+async function onRequest(req, res) {
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
+  try {
+    if (urlPath === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true });
+    if (urlPath === '/api/otp/start' && req.method === 'POST') return await apiOtpStart(req, res);
+    if (urlPath === '/api/otp/verify' && req.method === 'POST') return await apiOtpVerify(req, res);
+    if (urlPath === '/api/logout' && req.method === 'POST') return await apiLogout(req, res);
+    if (urlPath === '/api/account/delete' && req.method === 'POST') return await apiDeleteAccount(req, res);
+    if (urlPath.startsWith('/api/admin/')) return await apiAdmin(req, res, urlPath);
+    if (urlPath.startsWith('/api/')) return json(res, 404, { error: 'Introuvable.' });
+  } catch (e) {
+    console.error(e.message);
+    return json(res, 500, { error: 'Erreur du serveur.' });
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405).end();
+    return;
+  }
+  serveStatic(req, res, urlPath);
+}
+
+const server = http.createServer(onRequest);
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1_600_000 });
+
+const speakQueue = [];
+const listenQueue = [];
+const rooms = new Map();
+const clientsByIp = new Map();
+let voiceRam = 0;
+
+function trackIp(ip, delta) {
+  const n = (clientsByIp.get(ip) || 0) + delta;
+  if (n <= 0) clientsByIp.delete(ip);
+  else clientsByIp.set(ip, n);
+  return n;
+}
+
+function send(ws, obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+function queueStats() {
+  let online = 0;
+  let chatting = 0;
+  for (const ws of wss.clients) {
+    if (ws.readyState !== 1 || !ws.c || !ws.c.userId || ws.c.kicked) continue;
+    online++;
+    if (ws.c.state === 'chat') chatting++;
+  }
+  return { t: 'stats', listeners: listenQueue.length, speakers: speakQueue.length, online, chats: Math.floor(chatting / 2) };
+}
+
+function broadcastStats() {
+  const payload = JSON.stringify(queueStats());
+  for (const ws of wss.clients) {
+    if (ws.readyState === 1 && ws.c && ws.c.userId && !ws.c.kicked && ws.c.state !== 'chat') ws.send(payload);
+  }
+}
+
+/** Note la fin d'une attente : mise en relation ou départ. Rien sur le compte. */
+function noteWait(ws, outcome) {
+  const c = ws && ws.c;
+  if (!c || !c.queuedAt || !c.queuedRole) return;
+  const row = { role: c.queuedRole, joinedAt: c.queuedAt, waitedMs: Math.max(0, Date.now() - c.queuedAt), outcome };
+  c.queuedAt = null;
+  c.queuedRole = null;
+  db.recordWait(row).catch((e) => console.error('attente', e.message));
+}
+
+function removeFromQueues(ws) {
+  noteWait(ws, 'left');
+  for (const q of [speakQueue, listenQueue]) {
+    const i = q.indexOf(ws);
+    if (i !== -1) q.splice(i, 1);
+  }
+}
+
+function allow(ws) {
+  const now = Date.now();
+  const hits = ws.c.hits;
+  while (hits.length && now - hits[0] > RATE_WINDOW_MS) hits.shift();
+  if (hits.length >= RATE_MAX) return false;
+  hits.push(now);
+  return true;
+}
+
+function originOk(req) {
+  const origin = req.headers.origin;
+  if (!origin) return process.env.NODE_ENV !== 'production';
+  let host;
+  try {
+    host = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  const expected = (process.env.TRUST_PROXY === '1'
+    ? String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    : String(req.headers.host || '')
+  ).split(',')[0].trim();
+  return host === expected;
+}
+
+async function join(ws, role) {
+  const c = ws.c;
+  if (!c.userId || c.state !== 'idle') return;
+  if (role !== 'speak' && role !== 'listen') return;
+  if (await db.isBlocked(c.userId)) {
+    send(ws, { t: 'error', code: 'blocked' });
+    return;
+  }
+  if (role === 'listen' && isBanned(await db.rating(c.userId))) {
+    send(ws, { t: 'error', code: 'banned' });
+    return;
+  }
+  if (rooms.size >= MAX_ROOMS) {
+    send(ws, { t: 'error', code: 'full' });
+    return;
+  }
+  const others = role === 'speak' ? listenQueue : speakQueue;
+  const partner = pullPartner(others, c.userId);
+  c.queuedAt = Date.now();
+  c.queuedRole = role;
+  if (partner) {
+    if (role === 'speak') createRoom(ws, partner);
+    else createRoom(partner, ws);
+  } else {
+    const q = role === 'speak' ? speakQueue : listenQueue;
+    if (q.length >= MAX_QUEUE) {
+      send(ws, { t: 'error', code: 'full' });
+      return;
+    }
+    q.push(ws);
+    c.state = 'queued';
+    c.role = role;
+    send(ws, { t: 'queued', role });
+  }
+  broadcastStats();
+}
+
+function createRoom(speaker, listener) {
+  const room = {
+    id: crypto.randomUUID(),
+    speaker,
+    listener,
+    created: Date.now(),
+    lastActivity: Date.now(),
+    exchanged: false,
+    ended: false,
+    log: [],
+    away: { speak: null, listen: null },
+    messages: 0,
+    voices: 0,
+    blocked: 0,
+    speakerId: speaker.c.userId,
+    listenerId: listener.c.userId,
+  };
+  rooms.set(room.id, room);
+  noteWait(speaker, 'matched');
+  noteWait(listener, 'matched');
+  [speaker.c.pseudo, listener.c.pseudo] = pickPseudos();
+  for (const [sock, role] of [[speaker, 'speak'], [listener, 'listen']]) {
+    removeFromQueues(sock);
+    sock.c.state = 'chat';
+    sock.c.role = role;
+    sock.c.room = room;
+    sock.c.pendingRate = null;
+  }
+  count('conversations');
+  db.bumpHour(new Date().getUTCHours()).catch((e) => console.error('heure', e.message));
+  send(speaker, { t: 'matched', role: 'speak', me: speaker.c.pseudo, partner: listener.c.pseudo });
+  send(listener, { t: 'matched', role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo });
+}
+
+function remember(room, entry) {
+  room.log.push(entry);
+  if (room.log.length > MAX_LOG) {
+    const old = room.log.shift();
+    if (old && old.k === 'v' && old.data) {
+      voiceRam -= old.data.length;
+      old.data = null;
+    }
+  }
+}
+
+function leaveSeat(ws) {
+  const room = ws.c.room;
+  const role = ws.c.role;
+  if (!room || room.ended || room.away[role]) return;
+  room.away[role] = setTimeout(() => {
+    room.away[role] = null;
+    endRoom(room, 'partner', ws, 'left');
+  }, RESUME_MS);
+  send(partnerOf(ws), { t: 'away', ms: RESUME_MS });
+}
+
+function resumeSeat(ws) {
+  const userId = ws.c.userId;
+  for (const room of rooms.values()) {
+    for (const role of ['speak', 'listen']) {
+      const seat = role === 'speak' ? room.speaker : room.listener;
+      if (!room.away[role] || !seat.c || seat.c.userId !== userId) continue;
+      clearTimeout(room.away[role]);
+      room.away[role] = null;
+      Object.assign(ws.c, { state: 'chat', role, room, pseudo: seat.c.pseudo, pendingRate: null });
+      seat.c.state = 'idle';
+      seat.c.room = null;
+      if (role === 'speak') room.speaker = ws;
+      else room.listener = ws;
+      return room;
+    }
+  }
+  return null;
+}
+
+function sendResume(ws, room) {
+  const role = ws.c.role;
+  const partner = partnerOf(ws);
+  send(ws, {
+    t: 'resumed',
+    role,
+    me: ws.c.pseudo,
+    partner: partner.c.pseudo,
+    idleMs: Date.now() - room.lastActivity,
+    log: room.log.map((e) => {
+      const mine = e.from === role;
+      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text };
+      return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
+    }),
+  });
+  send(partner, { t: 'back' });
+}
+
+function partnerOf(ws) {
+  const room = ws.c.room;
+  return room.speaker === ws ? room.listener : room.speaker;
+}
+
+function releaseAudio(room) {
+  for (const e of room.log) {
+    if (e && e.k === 'v' && e.data) {
+      voiceRam -= e.data.length;
+      e.data = null;
+    }
+  }
+  if (voiceRam < 0) voiceRam = 0;
+}
+
+function endRoom(room, reason, by, cause) {
+  if (!room || room.ended) return;
+  room.ended = true;
+  rooms.delete(room.id);
+  for (const k of ['speak', 'listen']) if (room.away[k]) clearTimeout(room.away[k]);
+  room.away = { speak: null, listen: null };
+  releaseAudio(room);
+  room.log = [];
+  const end = reason === 'inactive' ? room.lastActivity : Date.now();
+  const durationMs = Math.max(0, end - room.created);
+  count('ended');
+  count('duration', durationMs);
+  if (reason === 'inactive') count('inactive');
+  const why = reason === 'inactive' ? 'inactive' : cause || 'left';
+  db.recordChat({
+    startedAt: room.created,
+    endedAt: end,
+    durationMs,
+    cause: why,
+    messages: room.messages,
+    voices: room.voices,
+    blocked: room.blocked,
+    exchanged: room.exchanged,
+  }).catch((e) => console.error('discussion', e.message));
+  if (room.speakerId) db.addUserChat(room.speakerId, true, durationMs).catch((e) => console.error('compte', e.message));
+  if (room.listenerId) db.addUserChat(room.listenerId, false, durationMs).catch((e) => console.error('compte', e.message));
+  for (const ws of [room.speaker, room.listener]) {
+    if (!ws || !ws.c) continue;
+    const c = ws.c;
+    let rate = null;
+    if (ws === room.speaker && room.exchanged && room.listener && room.listener.c && room.listener.c.userId) {
+      c.pendingRate = { listener: room.listener.c.userId, expires: Date.now() + RATING_TTL_MS };
+      rate = { partner: room.listener.c.pseudo };
+    }
+    send(ws, { t: 'ended', reason: ws === by ? 'self' : reason, rate });
+    c.state = 'idle';
+    c.role = null;
+    c.room = null;
+    c.pseudo = null;
+  }
+  broadcastStats();
+}
+
+function disconnectUser(userId, cause = 'deleted') {
+  for (const ws of [...wss.clients]) {
+    if (!ws.c || ws.c.userId !== userId) continue;
+    if (ws.c.state === 'chat' && ws.c.room) endRoom(ws.c.room, 'partner', ws, cause);
+    removeFromQueues(ws);
+    ws.c.userId = null;
+    try { ws.close(); } catch { /* déjà fermé */ }
+  }
+}
+
+async function onMessage(ws, raw, isBinary) {
+  if (isBinary || !ws.c || ws.c.kicked) return;
+  let m;
+  try {
+    m = JSON.parse(raw.toString());
+  } catch {
+    return;
+  }
+  if (!m || typeof m.t !== 'string') return;
+  const c = ws.c;
+  if (m.t !== 'hello' && !c.userId) return send(ws, { t: 'error', code: 'auth' });
+
+  switch (m.t) {
+    case 'hello': {
+      const userId = c.userId || (await db.userFromTokenHash(sha256(String(m.token || ''))));
+      if (!userId) return send(ws, { t: 'error', code: 'auth' });
+      c.userId = userId;
+      db.touch(userId).catch(() => {});
+      markActive(userId);
+      const resumedRoom = c.state === 'idle' ? resumeSeat(ws) : null;
+      send(ws, {
+        inChat: c.state === 'chat',
+        canListen: !isBanned(await db.rating(userId)),
+        blocked: await db.isBlocked(userId),
+        inactivityMs: INACTIVITY_MS,
+        maxVoiceSeconds: MAX_VOICE_SECONDS,
+        ...queueStats(),
+        t: 'welcome',
+      });
+      if (resumedRoom) sendResume(ws, resumedRoom);
+      broadcastStats();
+      break;
+    }
+    case 'join':
+      await join(ws, m.role);
+      break;
+    case 'cancel':
+      if (c.state === 'queued') {
+        removeFromQueues(ws);
+        c.state = 'idle';
+        c.role = null;
+        send(ws, { t: 'cancelled' });
+        broadcastStats();
+      }
+      break;
+    case 'report': {
+      const room = c.room;
+      if (c.state !== 'chat' || !room) return;
+      const reason = String(m.reason || '');
+      if (!REPORT_REASONS.has(reason)) return;
+      room.reported = room.reported || new Set();
+      if (room.reported.has(c.userId)) return send(ws, { t: 'reported', again: true });
+      const other = partnerOf(ws);
+      const reportedId = other && other.c ? other.c.userId : room.speakerId === c.userId ? room.listenerId : room.speakerId;
+      if (!reportedId) return;
+      room.reported.add(c.userId);
+      await db.addReport({ reportedId, role: room.speakerId === c.userId ? 'speaker' : 'listener', reason });
+      send(ws, { t: 'reported' });
+      break;
+    }
+    case 'msg': {
+      if (c.state !== 'chat' || typeof m.text !== 'string') return;
+      const text = m.text.trim();
+      if (!text || text.length > MAX_TEXT) return;
+      if (!allow(ws)) return send(ws, { t: 'slow' });
+      const check = checkText(text);
+      if (!check.ok) {
+        count('blocked');
+        if (c.room) c.room.blocked += 1;
+        db.addContactAttempt(c.userId).catch((e) => console.error('tentatives', e.message));
+        return send(ws, { t: 'blocked', reason: check.reason });
+      }
+      const room = c.room;
+      room.lastActivity = Date.now();
+      room.exchanged = true;
+      room.messages += 1;
+      count('messages');
+      const id = crypto.randomUUID();
+      remember(room, { id, from: c.role, k: 't', text });
+      send(ws, { t: 'msg', id, mine: true, text });
+      send(partnerOf(ws), { t: 'msg', id, mine: false, text });
+      break;
+    }
+    case 'voice': {
+      if (c.state !== 'chat') return;
+      const { data, mime } = m;
+      const dur = Number(m.dur);
+      if (typeof data !== 'string' || data.length > MAX_VOICE_BASE64 || !BASE64.test(data)) return;
+      if (typeof mime !== 'string' || !AUDIO_TYPE.test(mime)) return;
+      if (!Number.isFinite(dur) || dur < 0.5 || dur > MAX_VOICE_SECONDS + 1) return;
+      if (!allow(ws)) return send(ws, { t: 'slow' });
+      if (voiceRam + data.length > MAX_VOICE_RAM) return send(ws, { t: 'error', code: 'busy' });
+      voiceRam += data.length;
+      const room = c.room;
+      room.lastActivity = Date.now();
+      room.exchanged = true;
+      room.voices += 1;
+      count('voices');
+      const id = crypto.randomUUID();
+      remember(room, { id, from: c.role, k: 'v', mime, data, dur, listened: false });
+      send(partnerOf(ws), { t: 'voice', id, mime, data, dur });
+      send(ws, { t: 'voiceSent', id, dur });
+      break;
+    }
+    case 'listened':
+      if (c.state === 'chat' && typeof m.id === 'string' && m.id.length <= 64) {
+        const v = c.room.log.find((e) => e.id === m.id && e.k === 'v' && e.from !== c.role);
+        if (v && v.data) {
+          voiceRam -= v.data.length;
+          if (voiceRam < 0) voiceRam = 0;
+          v.data = null;
+          v.listened = true;
+        } else if (v) v.listened = true;
+        send(partnerOf(ws), { t: 'listened', id: m.id });
+      }
+      break;
+    case 'typing':
+      if (c.state === 'chat' && (m.kind === 'text' || m.kind === 'voice')) send(partnerOf(ws), { t: 'typing', kind: m.kind });
+      break;
+    case 'end':
+      if (c.state === 'chat') endRoom(c.room, 'partner', ws, c.role === 'speak' ? 'speaker' : 'listener');
+      break;
+    case 'rate': {
+      const pending = c.pendingRate;
+      if (!pending || pending.expires < Date.now()) return;
+      const stars = Number(m.stars);
+      if (!Number.isInteger(stars) || stars < 1 || stars > 5) return;
+      await db.addRating(pending.listener, stars, m.judged === true);
+      c.pendingRate = null;
+      send(ws, { t: 'rated' });
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+wss.on('connection', (ws, req) => {
+  const ip = ipOf(req);
+  ws.c = {
+    userId: null,
+    state: 'idle',
+    role: null,
+    room: null,
+    pseudo: null,
+    pendingRate: null,
+    hits: [],
+    alive: true,
+    kicked: false,
+    ip,
+  };
+  if (!originOk(req)) {
+    ws.c.kicked = true;
+    ws.close(1008, 'origin');
+    return;
+  }
+  if (trackIp(ip, 1) > MAX_PER_IP || wss.clients.size > MAX_CLIENTS) {
+    ws.c.kicked = true;
+    trackIp(ip, -1);
+    ws.close(1013, 'full');
+    return;
+  }
+  ws.on('pong', () => {
+    if (ws.c) ws.c.alive = true;
+  });
+  ws.on('message', (raw, isBinary) => {
+    onMessage(ws, raw, isBinary).catch((e) => console.error(e.message));
+  });
+  ws.on('close', () => {
+    if (!ws.c || ws.c.kicked) return;
+    trackIp(ip, -1);
+    ws.c.kicked = true;
+    removeFromQueues(ws);
+    if (ws.c.state === 'chat' && ws.c.room) leaveSeat(ws);
+    broadcastStats();
+  });
+  ws.on('error', () => {});
+});
+
+setInterval(() => {
+  const now = Date.now();
+  for (const room of [...rooms.values()]) {
+    if (now - room.lastActivity >= INACTIVITY_MS) endRoom(room, 'inactive', null);
+  }
+}, Math.min(10_000, Math.max(1000, INACTIVITY_MS / 6)));
+
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.c || ws.c.kicked) continue;
+    if (!ws.c.alive) {
+      ws.terminate();
+      continue;
+    }
+    ws.c.alive = false;
+    ws.ping();
+  }
+}, 30_000);
+
+setInterval(() => {
+  db.purgeOtp(Date.now() - 24 * 60 * 60 * 1000).catch((e) => console.error('otp', e.message));
+}, 10 * 60 * 1000).unref();
+
+function shutdown() {
+  for (const room of [...rooms.values()]) endRoom(room, 'partner', null, 'shutdown');
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 4000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+async function main() {
+  await db.init();
+  NAMES = await db.loadPseudos();
+  server.listen(PORT, () => {
+    const sms = process.env.SMS_PROVIDER || 'console';
+    console.log(`Disso tourne sur http://localhost:${PORT}`);
+    console.log(`Administration : http://localhost:${PORT}/admin`);
+    console.log(`SMS : ${sms}`);
+  });
+}
+
+if (require.main === module) {
+  main().catch((e) => {
+    console.error(e.message || e);
+    process.exit(1);
+  });
+}

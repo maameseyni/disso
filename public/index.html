@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121733">
+  <meta name="description" content="Parle à un inconnu, sans être jugé. Anonyme, rien n'est enregistré.">
+  <meta name="robots" content="noindex">
+  <title>Disso</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/theme.js"></script>
+</head>
+<body>
+  <svg class="sprite" width="0" height="0" aria-hidden="true">
+    <defs>
+      <!-- Découpes : la personne qui parle se détache de celle qui écoute, et les points se lisent dans la bulle -->
+      <mask id="mark-cut-b" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+        <rect width="512" height="512" fill="#fff"/>
+        <g fill="#000" stroke="#000" stroke-width="12">
+          <circle cx="196" cy="238" r="47"/>
+          <path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>
+        </g>
+      </mask>
+      <mask id="mark-cut-a" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+        <rect width="512" height="512" fill="#fff"/>
+        <circle cx="196" cy="238" r="53" fill="#000"/>
+        <circle cx="196" cy="238" r="47" fill="#fff"/>
+        <g fill="#000"><circle cx="238" cy="148" r="7.5"/><circle cx="264" cy="148" r="7.5"/><circle cx="290" cy="148" r="7.5"/></g>
+      </mask>
+      <!-- Pour la scène animée : le même espace autour de la tête que sur l'icône -->
+      <mask id="scene-cut-a" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+        <rect width="512" height="512" fill="#fff"/>
+        <circle cx="196" cy="238" r="53" fill="#000"/>
+        <circle cx="196" cy="238" r="47" fill="#fff"/>
+      </mask>
+      <!-- Le logo : deux personnes qui se parlent -->
+      <symbol id="mark" viewBox="104 103 296 296">
+        <g class="mark-b" mask="url(#mark-cut-b)">
+          <circle cx="318" cy="252" r="42"/>
+          <path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z"/>
+        </g>
+        <g fill="currentColor" mask="url(#mark-cut-a)">
+          <circle cx="196" cy="238" r="47"/>
+          <path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>
+          <path d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="device">
+  <span class="hw hw-action" aria-hidden="true"></span>
+  <span class="hw hw-vol-up" aria-hidden="true"></span>
+  <span class="hw hw-vol-down" aria-hidden="true"></span>
+  <span class="hw hw-power" aria-hidden="true"></span>
+  <main id="app">
+    <div class="statusbar" aria-hidden="true">
+      <span id="sb-time">9:41</span>
+      <span class="island"></span>
+      <span class="sb-icons">
+        <svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg viewBox="0 0 16 12"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 6.9a6.4 6.4 0 0 1 9 0l-1.4 1.4a4.4 4.4 0 0 0-6.2 0zM1.3 4.7a9.5 9.5 0 0 1 13.4 0l-1.4 1.4a7.5 7.5 0 0 0-10.6 0z"/></svg>
+        <svg class="bat" viewBox="0 0 27 12"><rect x=".5" y=".5" width="23" height="11" rx="3.2" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="16" height="8" rx="2"/><path d="M25 4v4a2 2 0 0 0 0-4z" opacity=".45"/></svg>
+      </span>
+    </div>
+    <p id="conn" class="conn" hidden>Connexion…</p>
+
+    <!-- Charte : affichée à la première visite -->
+    <section class="screen charter-screen" data-screen="charter" hidden>
+      <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
+      <div class="stack grow center-v">
+        <h1>Parle à un inconnu.<br>Personne ne saura que c'est toi.</h1>
+        <div class="card rules-card">
+          <h2 class="card-title">Ici, deux règles</h2>
+          <ol class="rules">
+            <li>On ne juge pas.</li>
+            <li>On ne demande pas qui tu es.</li>
+          </ol>
+        </div>
+        <div class="card facts-card" id="facts">
+          <h2 class="card-title">Bon à savoir</h2>
+          <ul class="facts">
+            <li class="fact on"><span class="fact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span><span class="fact-text">Ta voix est déguisée sur ton téléphone, pendant l'enregistrement.</span></li>
+            <li class="fact"><span class="fact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h3l2-5 2.5 10 2-5H19"/></svg></span><span class="fact-text">Chaque vocal s'écoute une seule fois.</span></li>
+            <li class="fact"><span class="fact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></span><span class="fact-text">Numéros, liens et réseaux sociaux sont bloqués.</span></li>
+            <li class="fact"><span class="fact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.2 1.6M10 2.8h4"/></svg></span><span class="fact-text">Les messages ne sont pas gardés. Après 10 minutes sans message, la discussion est effacée.</span></li>
+          </ul>
+          <div class="fact-dots"><button type="button" class="fact-dot on" aria-label="Info 1 sur 4"><i></i></button><button type="button" class="fact-dot" aria-label="Info 2 sur 4"><i></i></button><button type="button" class="fact-dot" aria-label="Info 3 sur 4"><i></i></button><button type="button" class="fact-dot" aria-label="Info 4 sur 4"><i></i></button></div>
+        </div>
+      </div>
+      <button class="btn block" id="btn-accept" type="button">J'ai compris</button>
+    </section>
+
+    <!-- Numéro de téléphone : pour avoir un compte -->
+    <section class="screen phone-screen" data-screen="phone" hidden>
+      <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
+      <form class="phone-form" id="phone-form" novalidate>
+        <div class="stack grow center-v">
+        <h1>Ton numéro, pour commencer.</h1>
+        <p class="lead">On t'envoie un code par SMS pour vérifier que c'est bien le tien. Il est gardé chiffré, et personne en face ne le voit.</p>
+        <div class="phone-field">
+          <button class="cc-btn" id="cc-btn" type="button" aria-haspopup="dialog" aria-label="Indicatif du pays : Sénégal, +221">
+            <span class="flag" id="cc-flag" aria-hidden="true"></span>
+            <span class="cc" id="cc-label">+221</span>
+            <svg class="cc-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="77 123 45 67" maxlength="20" aria-label="Numéro de téléphone" required>
+        </div>
+        <p class="field-msg" id="phone-msg" role="alert"></p>
+        <ul class="assure">
+          <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 9V7a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Ton numéro reste secret</li>
+          <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 16 16 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Personne ne sait qui tu es</li>
+          <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 16 5v4.6c0 3.6-2.5 6.3-6 7.6-3.5-1.3-6-4-6-7.6V5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m7.2 10 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Tes messages ne sont pas gardés</li>
+        </ul>
+        </div>
+        <button class="btn block" id="btn-phone" type="submit" disabled>Continuer</button>
+      </form>
+    </section>
+
+    <!-- Code SMS -->
+    <section class="screen phone-screen" data-screen="code" hidden>
+      <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
+      <form class="phone-form" id="code-form" novalidate>
+        <div class="stack grow center-v">
+          <h1>Le code reçu par SMS.</h1>
+          <p class="lead">Envoyé au</p>
+          <p class="code-to"><b id="code-phone"></b><button class="text-btn" id="btn-code-edit" type="button">Modifier</button></p>
+          <div class="code-boxes" id="code-boxes">
+            <input class="code-input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="5" pattern="[0-9]*" aria-label="Code à 5 chiffres" required>
+            <span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span><span class="code-box" aria-hidden="true"></span>
+          </div>
+          <p class="code-hint">Valable 5 minutes.</p>
+          <p class="field-msg" id="code-msg" role="alert"></p>
+        </div>
+        <button class="btn block" id="btn-code" type="submit" disabled>Continuer</button>
+      </form>
+    </section>
+
+    <!-- Accueil -->
+    <section class="screen home-screen" data-screen="home" hidden>
+      <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
+      <div class="stack grow center-v">
+        <p class="presence" id="presence" hidden><span class="live-dot" aria-hidden="true"></span><span id="presence-text"></span></p>
+        <h1>Qu'est-ce qui t'amène&nbsp;?</h1>
+        <button class="choice primary" id="btn-speak" type="button">
+          <strong>J'ai besoin de parler</strong>
+          <span>Quelqu'un t'écoute, sans te juger.</span>
+          <span class="stat" id="stat-speak"></span>
+        </button>
+        <button class="choice" id="btn-listen" type="button">
+          <strong>Je veux écouter</strong>
+          <span>Offre un peu de ton temps à quelqu'un.</span>
+          <span class="stat" id="stat-listen"></span>
+        </button>
+        <p class="note warn" id="blocked-note" hidden>
+          Ton compte est suspendu : tu ne peux plus parler ni écouter sur Disso.
+        </p>
+        <p class="note warn" id="ban-note" hidden>
+          Tu ne peux plus écouter : plusieurs personnes se sont senties jugées.
+          Tu peux toujours venir parler.
+        </p>
+      </div>
+      <p class="note center">On ne juge pas. On ne demande pas qui tu es.</p>
+      <p class="home-links">
+        <button class="text-btn" id="btn-logout" type="button">Se déconnecter</button>
+        <button class="text-btn" id="btn-delete" type="button">Supprimer mon compte</button>
+        <a class="fine-link" href="/confidentialite.html">Confidentialité</a>
+      </p>
+    </section>
+
+    <!-- Attente -->
+    <section class="screen" data-screen="waiting" hidden>
+      <div class="stack grow center-v center">
+        <svg class="scene" id="wait-scene" viewBox="104 103 296 296" aria-hidden="true">
+          <!-- La place encore vide : un contour en pointillés réguliers, tête et épaules bien séparées -->
+          <g class="ghost ghost-r" mask="url(#mark-cut-b)"><circle cx="318" cy="249" r="37" pathLength="14"/><path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16" pathLength="16.5"/></g>
+          <g class="ghost ghost-l"><circle cx="196" cy="232" r="41" pathLength="16"/><path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20" pathLength="18.5"/></g>
+          <g class="fig fig-r" mask="url(#mark-cut-b)"><circle cx="318" cy="252" r="42"/><path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z"/></g>
+          <g class="fig fig-l" mask="url(#scene-cut-a)"><circle cx="196" cy="238" r="47"/><path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/></g>
+          <g class="talk"><path class="talk-b" d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z"/><circle class="d1" cx="238" cy="148" r="7.5"/><circle class="d2" cx="264" cy="148" r="7.5"/><circle class="d3" cx="290" cy="148" r="7.5"/></g>
+        </svg>
+        <h2 id="wait-title"></h2>
+        <p class="note" id="wait-sub"></p>
+        <p class="wait-tip" id="wait-tip" aria-live="polite"></p>
+      </div>
+      <button class="btn ghost block" id="btn-cancel" type="button">Annuler</button>
+    </section>
+
+    <!-- Discussion -->
+    <section class="screen chat" data-screen="chat" hidden>
+      <header class="chat-head">
+        <div class="avatar" aria-hidden="true"><svg class="mark"><use href="#mark"/></svg></div>
+        <div class="who">
+          <strong id="partner-name"></strong>
+          <span id="partner-role"></span>
+        </div>
+        <button class="report-btn" id="btn-report" type="button" aria-label="Signaler cette personne" title="Signaler">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 21V4m0 0h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="head-side">
+          <button class="end-btn" id="btn-end" type="button">Terminer</button>
+          <span class="me-tag" id="me-tag" hidden><span>Toi :</span><b id="me-name"></b></span>
+        </div>
+      </header>
+      <p class="fade-note" id="inactive-banner" hidden></p>
+      <div class="away-note" id="away-banner" role="status" hidden>
+        <span class="away-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8a15 15 0 0 0-11.6-3.6M5 12.6a10 10 0 0 1 3.3-2M19 12.6a10 10 0 0 0-5.6-2.6M8.5 16.3a5 5 0 0 1 5.6-.9M12 20h.01M3 3l18 18"/></svg></span>
+        <span class="away-text"><b id="away-who"></b> s'est déconnecté·e. On l'attend encore <span class="away-sec" id="away-sec"></span> pour voir s'il va revenir pour continuer la discussion.</span>
+        <span class="away-bar" aria-hidden="true"><i id="away-bar"></i></span>
+      </div>
+      <div id="messages" role="log" aria-live="polite"></div>
+
+      <footer class="dock">
+        <div class="typing" id="typing" hidden>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="typing-text"></span>
+        </div>
+
+        <!-- Écrire -->
+        <!-- Emojis -->
+        <div class="emoji-panel" id="emoji-panel" hidden>
+          <div class="emoji-tabs" role="tablist" aria-label="Catégories d'emojis" id="emoji-tabs"></div>
+          <div class="emoji-grid" id="emoji-grid" role="tabpanel"></div>
+        </div>
+
+        <div class="pill" id="composer">
+          <button class="emoji-btn" id="btn-emoji" type="button" aria-label="Emojis" aria-expanded="false" aria-controls="emoji-panel">
+            <svg class="i-smile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9 9.6h.01M15 9.6h.01" stroke-width="2.6"/></svg>
+            <svg class="i-keys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8" stroke-width="2.2"/></svg>
+          </button>
+          <textarea id="input" rows="1" maxlength="1000" placeholder="Écris ce que tu ressens…" aria-label="Message"></textarea>
+          <button class="round accent" id="btn-action" type="button" data-mode="mic" aria-label="Enregistrer un vocal">
+            <svg class="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <svg class="i-send" viewBox="0 0 24 24" fill="currentColor"><path d="M4.4 19.6 21 12 4.4 4.4l.1 5.9L15 12 4.5 13.7z"/></svg>
+          </button>
+        </div>
+
+        <!-- Enregistrer -->
+        <div id="recorder" hidden>
+          <div class="seg" role="group" aria-label="Voix">
+            <button type="button" data-voice="grave">Grave</button>
+            <button type="button" data-voice="aigue">Aiguë</button>
+            <button type="button" data-voice="naturelle">Ma vraie voix</button>
+          </div>
+          <div class="pill tray">
+            <button class="round ghost" id="btn-rec-cancel" type="button" aria-label="Annuler le vocal">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+            </button>
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span class="clock" id="rec-time">0:00</span>
+            <div class="wave live" id="rec-wave" aria-hidden="true"></div>
+            <button class="round stop" id="btn-rec-stop" type="button" aria-label="Arrêter l'enregistrement">
+              <svg class="ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><circle class="ring-fill" id="rec-ring" cx="24" cy="24" r="21"/></svg>
+              <svg class="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+            </button>
+          </div>
+          <p class="hint" id="voice-hint"></p>
+        </div>
+
+        <!-- Réécouter avant d'envoyer -->
+        <div id="preview" hidden>
+          <div class="pill tray">
+            <button class="round ghost" id="btn-discard" type="button" aria-label="Supprimer le vocal">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+            </button>
+            <button class="round soft" id="btn-preview" type="button" aria-label="Réécouter">
+              <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+              <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5.5" width="3.5" height="13" rx="1"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1"/></svg>
+            </button>
+            <div class="wave" id="preview-wave" aria-hidden="true"></div>
+            <span class="clock" id="preview-len"></span>
+            <button class="round accent" id="btn-voice-send" type="button" aria-label="Envoyer le vocal">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4.4 19.6 21 12 4.4 4.4l.1 5.9L15 12 4.5 13.7z"/></svg>
+            </button>
+          </div>
+          <p class="hint">Réécoute-toi : de l'autre côté, il ne passera qu'une fois.</p>
+        </div>
+      </footer>
+    </section>
+
+    <!-- Fin -->
+    <section class="screen" data-screen="ended" hidden>
+      <div class="stack grow center-v center">
+        <svg class="mark big"><use href="#mark"/></svg>
+        <h2 id="end-title"></h2>
+        <p class="note" id="end-sub"></p>
+
+        <div class="card stack" id="rating" hidden>
+          <p id="rate-q" class="rate-q"></p>
+          <div class="stars" role="group" aria-label="Note sur 5">
+            <button class="star" type="button" data-v="1" aria-label="1 sur 5">★</button>
+            <button class="star" type="button" data-v="2" aria-label="2 sur 5">★</button>
+            <button class="star" type="button" data-v="3" aria-label="3 sur 5">★</button>
+            <button class="star" type="button" data-v="4" aria-label="4 sur 5">★</button>
+            <button class="star" type="button" data-v="5" aria-label="5 sur 5">★</button>
+          </div>
+          <label class="check"><input type="checkbox" id="judged"> Je me suis senti·e jugé·e</label>
+          <button class="btn" id="btn-rate" type="button" disabled>Envoyer ma note</button>
+          <p class="note">Ta note est anonyme. Les écouteurs qui jugent sont exclus.</p>
+        </div>
+        <p class="note ok" id="rated" hidden>Merci. Ta note aide à garder cet endroit bienveillant.</p>
+      </div>
+      <button class="btn ghost block" id="btn-again" type="button">Revenir à l'accueil</button>
+    </section>
+
+    <!-- Rencontre : jouée une fois quand quelqu'un est trouvé -->
+    <div class="match" id="match" hidden>
+      <div class="match-inner">
+        <svg class="scene" id="match-scene" viewBox="104 103 296 296" aria-hidden="true">
+          <g class="fig fig-r" mask="url(#mark-cut-b)"><circle cx="318" cy="252" r="42"/><path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z"/></g>
+          <g class="fig fig-l" mask="url(#scene-cut-a)"><circle cx="196" cy="238" r="47"/><path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/></g>
+          <g class="talk"><path class="talk-b" d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z"/><circle class="d1" cx="238" cy="148" r="7.5"/><circle class="d2" cx="264" cy="148" r="7.5"/><circle class="d3" cx="290" cy="148" r="7.5"/></g>
+        </svg>
+        <h2 id="match-title"></h2>
+        <p class="note" id="match-sub"></p>
+      </div>
+    </div>
+
+    <!-- Confirmation (remplace l'alerte du navigateur) -->
+    <div class="sheet-wrap ask-wrap" id="report" hidden>
+      <div class="sheet-backdrop" data-report-close></div>
+      <div class="sheet ask report-sheet" role="dialog" aria-modal="true" aria-labelledby="report-title">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <h2 id="report-title">Signaler cette personne</h2>
+        <p>Dis-nous ce qui ne va pas. Ton signalement reste anonyme, et vos messages ne sont jamais lus.</p>
+        <div class="report-list">
+          <button class="report-opt" type="button" data-reason="insult">Insultes ou jugement</button>
+          <button class="report-opt" type="button" data-reason="flirt">Drague ou propos sexuels</button>
+          <button class="report-opt" type="button" data-reason="contact">Demande mon numéro ou mes réseaux</button>
+          <button class="report-opt" type="button" data-reason="threat">Menaces, propos qui font peur</button>
+          <button class="report-opt" type="button" data-reason="other">Autre chose</button>
+        </div>
+        <button class="btn ghost block" type="button" data-report-close>Annuler</button>
+      </div>
+    </div>
+
+    <div class="sheet-wrap ask-wrap" id="ask" hidden>
+      <div class="sheet-backdrop" data-cancel></div>
+      <div class="sheet ask" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-text">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <div class="ask-icon" aria-hidden="true">
+          <span class="ask-age">18+</span>
+          <svg class="ask-trash" viewBox="0 0 48 48"><path d="M14 16h20M20 16v-3a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3M17 16l1.4 19a3 3 0 0 0 3 2.8h5.2a3 3 0 0 0 3-2.8L31 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 21.5v10M26 21.5v10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </div>
+        <h2 id="ask-title"></h2>
+        <p id="ask-text"></p>
+        <div class="ask-actions">
+          <button class="btn block ask-ok" id="ask-ok" type="button"></button>
+          <button class="btn ghost block" id="ask-cancel" type="button" data-cancel></button>
+        </div>
+        <p class="ask-note" id="ask-note" hidden>En continuant, tu acceptes les deux règles. <a class="fine-link" href="/confidentialite.html">Confidentialité</a></p>
+      </div>
+    </div>
+
+    <!-- Choix de l'indicatif -->
+    <div class="sheet-wrap" id="cc-sheet" hidden>
+      <div class="sheet-backdrop" data-close></div>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cc-title">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <div class="sheet-head">
+          <h2 id="cc-title">Ton pays</h2>
+          <button class="sheet-close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        </div>
+        <label class="sheet-search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13.5 13.5 3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <input id="cc-search" type="search" placeholder="Chercher un pays ou un indicatif" autocomplete="off" aria-label="Chercher un pays">
+        </label>
+        <ul class="cc-list" id="cc-list" role="listbox" aria-label="Pays"></ul>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+  </div>
+
+  <script src="/filter.js"></script>
+  <script src="/voice.js"></script>
+  <script src="/flags.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

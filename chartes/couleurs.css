@@ -1,0 +1,23 @@
+/* Disso : les couleurs de la marque, à copier dans n'importe quel projet. */
+
+:root {
+  /* Les trois couleurs de la marque */
+  --disso-indigo: #121733;   /* Indigo nuit : le fond, le calme */
+  --disso-safran: #F0B44C;   /* Safran : celui qui parle, les actions */
+  --disso-bleu: #8E9BE6;     /* Bleu écoute : celui qui écoute (fond sombre) */
+  --disso-bleu-clair: #6F7DD3; /* Bleu écoute sur fond clair */
+
+  /* Les neutres */
+  --disso-creme: #F3ECDF;    /* Texte sur fond sombre */
+  --disso-encre: #171B38;    /* Texte sur fond clair */
+  --disso-brume: #F3F4FA;    /* Fond clair */
+  --disso-surface: #1A2046;  /* Cartes sur fond sombre */
+  --disso-gris: #A4ABCC;     /* Texte secondaire sur fond sombre */
+  --disso-gris-clair: #5B6185; /* Texte secondaire sur fond clair */
+
+  /* Les états */
+  --disso-vert: #93D6B4;     /* En ligne, écouté (fond sombre) */
+  --disso-vert-clair: #1D7350;
+  --disso-rouge: #F08A7A;    /* Alerte (fond sombre) */
+  --disso-rouge-clair: #C2473A;
+}

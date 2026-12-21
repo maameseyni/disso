@@ -1,0 +1,37 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sutura",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server.js"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "sutura-test-inactivite",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server.js"
+      ],
+      "env": {
+        "PORT": "3100",
+        "INACTIVITY_MS": "20000"
+      },
+      "port": 3100
+    },
+    {
+      "name": "disso-memoire",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server.js"
+      ],
+      "env": {
+        "PORT": "3101",
+        "DB": "memory"
+      },
+      "port": 3101
+    }
+  ]
+}

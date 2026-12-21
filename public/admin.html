@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#121733">
+  <title>Disso · Administration</title>
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/theme.js"></script>
+</head>
+<body class="admin">
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <mask id="mark-cut-b" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+        <rect width="512" height="512" fill="#fff"/>
+        <g fill="#000" stroke="#000" stroke-width="12">
+          <circle cx="196" cy="238" r="47"/>
+          <path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>
+        </g>
+      </mask>
+      <mask id="mark-cut-a" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+        <rect width="512" height="512" fill="#fff"/>
+        <circle cx="196" cy="238" r="53" fill="#000"/>
+        <circle cx="196" cy="238" r="47" fill="#fff"/>
+        <g fill="#000"><circle cx="238" cy="148" r="7.5"/><circle cx="264" cy="148" r="7.5"/><circle cx="290" cy="148" r="7.5"/></g>
+      </mask>
+      <symbol id="mark" viewBox="104 103 296 296">
+        <g class="mark-b" mask="url(#mark-cut-b)">
+          <circle cx="318" cy="252" r="42"/>
+          <path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z"/>
+        </g>
+        <g fill="currentColor" mask="url(#mark-cut-a)">
+          <circle cx="196" cy="238" r="47"/>
+          <path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>
+          <path d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="top">
+    <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><span class="tag">Administration</span></div>
+    <div class="top-actions">
+      <span class="updated" id="updated"></span>
+      <button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+      <button class="btn small ghost" id="btn-logout" type="button" hidden>Se déconnecter</button>
+    </div>
+  </header>
+
+  <!-- Connexion -->
+  <main class="login" id="view-login" hidden>
+    <form class="login-card" id="login-form">
+      <h1>Administration</h1>
+      <p class="lead">Entre le mot de passe de l'administration.</p>
+      <input class="input" id="password" type="password" autocomplete="current-password" aria-label="Mot de passe" placeholder="Mot de passe" required>
+      <p class="field-msg" id="login-msg" role="alert"></p>
+      <button class="btn block" type="submit">Se connecter</button>
+    </form>
+  </main>
+
+  <!-- Tableau de bord -->
+  <main class="dash" id="view-dash" hidden>
+    <div class="period-bar">
+      <span class="period-label">Période</span>
+      <div class="seg-small period" role="group" aria-label="Période des statistiques">
+        <button type="button" data-period="1">Aujourd'hui</button>
+        <button type="button" data-period="7">7 jours</button>
+        <button type="button" class="on" data-period="30">30 jours</button>
+        <button type="button" data-period="90">90 jours</button>
+      </div>
+      <span class="period-compare" id="period-compare"></span>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <button class="tab on" type="button" data-tab="overview">Vue d'ensemble</button>
+      <button class="tab" type="button" data-tab="chats">Discussions</button>
+      <button class="tab" type="button" data-tab="moderation">Modération <span class="badge warn" id="mod-badge" hidden></span></button>
+      <button class="tab" type="button" data-tab="accounts">Comptes <span class="badge" id="acc-badge"></span></button>
+      <button class="tab" type="button" data-tab="listeners">Écouteurs <span class="badge warn" id="flag-badge" hidden></span></button>
+      <button class="tab" type="button" data-tab="pseudos">Pseudos <span class="badge" id="pseudo-badge"></span></button>
+    </nav>
+
+    <!-- Vue d'ensemble -->
+    <section class="panel" data-panel="overview">
+      <div class="live">
+        <span class="live-dot" aria-hidden="true"></span>
+        <h2>En ce moment</h2>
+      </div>
+      <div class="kpis kpis-live">
+        <div class="kpi"><b id="k-online">–</b><span>personnes connectées</span></div>
+        <div class="kpi"><b id="k-conv-now">–</b><span>discussions en cours</span></div>
+        <div class="kpi"><b id="k-speak-wait">–</b><span>attendent pour parler</span></div>
+        <div class="kpi"><b id="k-listen-wait">–</b><span>attendent pour écouter</span></div>
+      </div>
+      <p class="alert" id="alert-wait" hidden></p>
+
+      <h2>L'essentiel</h2>
+      <div class="kpis kpis-big">
+        <div class="kpi"><b id="o-users">–</b><span>comptes</span><small id="o-users-sub"></small></div>
+        <div class="kpi"><b id="o-active7">–</b><span>personnes venues cette semaine</span><small id="o-active-sub"></small></div>
+        <div class="kpi"><b id="o-chats">–</b><span>discussions lancées</span><small id="o-chats-sub"></small></div>
+        <div class="kpi"><b id="o-duration">–</b><span>durée moyenne d'une discussion</span><small id="o-duration-sub"></small></div>
+      </div>
+
+      <h2>Aujourd'hui</h2>
+      <div class="kpis">
+        <div class="kpi"><b id="k-active">–</b><span>personnes venues</span></div>
+        <div class="kpi"><b id="k-new">–</b><span>nouveaux comptes</span></div>
+        <div class="kpi"><b id="k-conv">–</b><span>discussions</span></div>
+        <div class="kpi"><b id="k-msg">–</b><span>messages et vocaux</span></div>
+      </div>
+
+      <div class="charts-col">
+        <div class="box">
+          <div class="box-head">
+            <h3>Les 30 derniers jours</h3>
+            <div class="seg-small" role="group" aria-label="Donnée affichée">
+              <button type="button" class="on" data-series="conversations">Discussions</button>
+              <button type="button" data-series="active">Personnes</button>
+              <button type="button" data-series="newUsers">Inscriptions</button>
+            </div>
+          </div>
+          <div class="chart-scroll"><div class="chart wide" id="chart-days"></div></div>
+        </div>
+        <div class="box">
+          <div class="box-head"><h3>À quelle heure on vient parler</h3><span class="muted">heure de Dakar</span></div>
+          <div class="chart-scroll"><div class="chart wide hours-full" id="chart-hours"></div></div>
+        </div>
+      </div>
+
+      <h2>Depuis le début</h2>
+      <div class="kpis">
+        <div class="kpi"><b id="k-conv-total">–</b><span>discussions</span></div>
+        <div class="kpi"><b id="k-text">–</b><span>messages écrits</span></div>
+        <div class="kpi"><b id="k-voice">–</b><span>vocaux</span></div>
+        <div class="kpi"><b id="k-blocked">–</b><span>numéros ou réseaux bloqués</span></div>
+        <div class="kpi"><b id="k-inactive">–</b><span>finies par 10 min de silence</span></div>
+        <div class="kpi"><b id="k-rating">–</b><span>note moyenne des écouteurs</span></div>
+      </div>
+      <p class="fine">Aucun message ni vocal n'est gardé. Les discussions sont comptées sans dire qui y participait.</p>
+    </section>
+
+    <!-- Discussions -->
+    <section class="panel" data-panel="chats" hidden>
+      <h2 id="c-title">Les 30 derniers jours</h2>
+      <div class="kpis kpis-big">
+        <div class="kpi"><b id="c-count">–</b><span>discussions lancées</span><small id="c-count-sub"></small></div>
+        <div class="kpi"><b id="c-avg">–</b><span>durée moyenne</span><small id="c-avg-sub"></small></div>
+        <div class="kpi"><b id="c-median">–</b><span>durée médiane</span><small>la moitié dure moins, l'autre plus</small></div>
+        <div class="kpi"><b id="c-longest">–</b><span>la plus longue</span><small id="c-p90"></small></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><b id="c-rate">–</b><span>ont vraiment parlé</span><small>au moins un message ou un vocal</small></div>
+        <div class="kpi"><b id="c-total">–</b><span>de temps passé à parler</span></div>
+        <div class="kpi"><b id="c-msgs">–</b><span>messages par discussion</span></div>
+        <div class="kpi"><b id="c-voices">–</b><span>vocaux par discussion</span><small id="c-voice-share"></small></div>
+        <div class="kpi"><b id="c-blocked">–</b><span>discussions avec un contact bloqué</span></div>
+      </div>
+
+      <div class="grid2">
+        <div class="box">
+          <div class="box-head">
+            <h3>Discussions par jour</h3>
+            <div class="seg-small" role="group" aria-label="Donnée affichée">
+              <button type="button" class="on" data-cseries="count">Nombre</button>
+              <button type="button" data-cseries="avgMs">Durée moyenne</button>
+            </div>
+          </div>
+          <div class="chart-scroll"><div class="chart wide" id="chart-chat-days"></div></div>
+        </div>
+        <div class="box">
+          <div class="box-head"><h3>Combien de temps on parle</h3><span class="muted">discussions avec au moins un message</span></div>
+          <ul class="hbars" id="chart-buckets"></ul>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="box">
+          <div class="box-head"><h3>Comment elles se terminent</h3></div>
+          <div class="stack-bar" id="causes-bar" aria-hidden="true"></div>
+          <ul class="legend" id="causes-legend"></ul>
+        </div>
+        <div class="box">
+          <div class="box-head"><h3>Les jours de la semaine</h3></div>
+          <div class="chart week" id="chart-weekdays"></div>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="box-head">
+          <h3>Les créneaux de la semaine</h3>
+          <span class="heat-legend" aria-hidden="true">moins <i></i><i></i><i></i><i></i><i></i> plus</span>
+        </div>
+        <div class="chart-scroll"><div class="heat" id="heat" role="img" aria-label="Discussions lancées par jour de la semaine et par heure"></div></div>
+        <p class="fine" id="heat-note">Discussions lancées, par jour et par heure de Dakar.</p>
+      </div>
+
+      <h2 class="h2-gap">L'attente <span class="h2-note" id="w-title">30 derniers jours</span></h2>
+      <div class="kpis kpis-big">
+        <div class="kpi"><b id="w-avg">–</b><span>d'attente pour parler</span><small id="w-avg-sub"></small></div>
+        <div class="kpi"><b id="w-p90">–</b><span>9 sur 10 attendent moins de</span><small id="w-max"></small></div>
+        <div class="kpi"><b id="w-instant">–</b><span>trouvent quelqu'un tout de suite</span><small>en moins de 3 secondes</small></div>
+        <div class="kpi alert-kpi"><b id="w-left">–</b><span>abandonnent avant d'être mis en relation</span><small id="w-left-sub"></small></div>
+      </div>
+      <div class="grid2">
+        <div class="box">
+          <div class="box-head">
+            <h3>Quand il manque des écouteurs</h3>
+            <div class="seg-small" role="group" aria-label="Donnée affichée">
+              <button type="button" class="on" data-wseries="left">Abandons</button>
+              <button type="button" data-wseries="avgMs">Attente moyenne</button>
+            </div>
+          </div>
+          <div class="chart-scroll"><div class="chart wide hours-full" id="chart-wait-hours"></div></div>
+          <p class="fine">Personnes venues parler, par heure de Dakar.</p>
+        </div>
+        <div class="box">
+          <div class="box-head"><h3>Côté écouteurs</h3></div>
+          <ul class="facts-list">
+            <li><span>Attente moyenne avant une personne à écouter</span><b id="wl-avg">–</b></li>
+            <li><span>Écouteurs mis en relation</span><b id="wl-matched">–</b></li>
+            <li><span>Écouteurs repartis sans personne</span><b id="wl-left">–</b></li>
+            <li><span>Personnes venues parler</span><b id="ws-count">–</b></li>
+            <li><span>Mises en relation pour parler</span><b id="ws-matched">–</b></li>
+            <li><span>Temps passé avant d'abandonner</span><b id="ws-left-avg">–</b></li>
+          </ul>
+          <p class="fine">Une attente n'est jamais reliée à un compte.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modération -->
+    <section class="panel" data-panel="moderation" hidden>
+      <div class="kpis">
+        <div class="kpi"><b id="r-open">–</b><span>signalements à traiter</span><small id="r-open-sub"></small></div>
+        <div class="kpi"><b id="r-30">–</b><span id="r-30-lab">signalements sur la période</span><small id="r-handled"></small></div>
+        <div class="kpi"><b id="r-blocked">–</b><span>comptes suspendus</span></div>
+      </div>
+
+      <div class="box">
+        <div class="box-head"><h3>À traiter</h3><span class="muted">regroupés par compte signalé</span></div>
+        <ul class="report-groups" id="report-groups"></ul>
+        <p class="empty" id="report-empty">Aucun signalement à traiter.</p>
+        <p class="fine">On ne garde jamais qui a signalé, ni le contenu des messages : seulement le motif choisi.</p>
+      </div>
+
+      <div class="box">
+        <div class="box-head"><h3>Comptes à surveiller</h3><span class="muted">plusieurs signaux faibles réunis</span></div>
+        <ul class="watch-list" id="watch-list"></ul>
+        <p class="empty" id="watch-empty">Aucun compte à surveiller pour l'instant.</p>
+        <p class="fine">Signaux pris en compte : signalements, numéros ou réseaux bloqués, personnes qui se sont senties jugées, note basse. Les comptes suspendus n'apparaissent pas ici.</p>
+      </div>
+
+      <div class="box">
+        <div class="box-head"><h3>Motifs des signalements</h3><span class="muted" id="r-period"></span></div>
+        <ul class="hbars" id="chart-reasons"></ul>
+      </div>
+
+      <div class="box">
+        <div class="box-head">
+          <h3>Journal de l'administration</h3>
+          <div class="seg-small" role="group" aria-label="Filtrer le journal">
+            <button type="button" class="on" data-logf="all">Tout</button>
+            <button type="button" data-logf="actions">Actions</button>
+            <button type="button" data-logf="access">Connexions et accès</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table log-table" id="log-table">
+            <thead><tr><th>Quand</th><th>Action</th><th>Compte</th><th>Détail</th><th>Appareil</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="empty" id="log-empty" hidden>Rien dans le journal pour l'instant.</p>
+        <p class="fine">Chaque connexion, consultation des numéros et action est notée ici. L'appareil est une empreinte courte de l'adresse internet, pas l'adresse elle-même.</p>
+      </div>
+    </section>
+
+    <!-- Comptes -->
+    <section class="panel" data-panel="accounts" hidden>
+      <div class="box">
+        <div class="box-head"><h3>Le parcours d'inscription</h3><span class="muted" id="f-title">les 30 derniers jours</span></div>
+        <ol class="funnel" id="funnel"></ol>
+        <p class="fine" id="f-note">Un code validé compte aussi les personnes qui se reconnectent. Les comptes créés sont les nouveaux seulement.</p>
+      </div>
+      <div class="kpis kpis-big acc-kpis">
+        <div class="kpi"><b id="a-total">–</b><span>comptes</span><small id="a-total-sub"></small></div>
+        <div class="kpi"><b id="a-new7">–</b><span>nouveaux cette semaine</span><small id="a-new30"></small></div>
+        <div class="kpi"><b id="a-active7">–</b><span>venus cette semaine</span><small id="a-active-sub"></small></div>
+        <div class="kpi"><b id="a-returning">–</b><span>reviennent</span><small>au moins 2 discussions</small></div>
+      </div>
+      <div class="box">
+        <div class="box-head"><h3>Ce que font les comptes</h3></div>
+        <div class="stack-bar" id="roles-bar" aria-hidden="true"></div>
+        <ul class="legend" id="roles-legend"></ul>
+      </div>
+      <div class="box">
+        <div class="box-head">
+          <h3><span id="acc-shown">0</span> comptes</h3>
+          <input class="input search" id="acc-search" type="search" placeholder="Chercher un numéro" aria-label="Chercher un numéro">
+        </div>
+        <div class="filters" role="group" aria-label="Filtrer les comptes">
+          <button type="button" class="on" data-filter="all">Tous</button>
+          <button type="button" data-filter="online">En ligne</button>
+          <button type="button" data-filter="speakers">Ont parlé</button>
+          <button type="button" data-filter="listeners">Ont écouté</button>
+          <button type="button" data-filter="never">Jamais discuté</button>
+          <button type="button" data-filter="banned">Exclus</button>
+          <button type="button" data-filter="blocked">Suspendus</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table acc-table" id="acc-table">
+            <thead><tr>
+              <th><button type="button" data-sort="phone">Numéro</button></th>
+              <th><button type="button" data-sort="created">Inscrit</button></th>
+              <th><button type="button" data-sort="lastSeen">Dernière visite</button></th>
+              <th class="num"><button type="button" data-sort="spoke">A parlé</button></th>
+              <th class="num"><button type="button" data-sort="listened">A écouté</button></th>
+              <th class="num"><button type="button" data-sort="talkMs">Temps total</button></th>
+              <th class="num"><button type="button" data-sort="avg">Note</button></th>
+              <th>État</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="empty" id="acc-empty" hidden>Aucun compte ne correspond.</p>
+        <div class="pager" id="acc-pager">
+          <button class="btn small ghost" type="button" id="acc-prev">Précédent</button>
+          <span id="acc-page"></span>
+          <button class="btn small ghost" type="button" id="acc-next">Suivant</button>
+        </div>
+        <p class="fine">Clique sur un compte pour voir sa fiche, le suspendre ou le supprimer. Les numéros sont chiffrés dans la base et ne s'affichent qu'ici.</p>
+      </div>
+    </section>
+
+    <!-- Pseudos -->
+    <section class="panel" data-panel="pseudos" hidden>
+      <div class="grid2 wide-left">
+        <div class="box">
+          <h3>Ajouter des pseudos</h3>
+          <p class="muted">Un par ligne, ou séparés par des virgules. Tu peux coller toute une liste d'un coup.</p>
+          <form id="add-form">
+            <textarea class="input area" id="add-names" rows="7" placeholder="Baobab&#10;Teranga&#10;Lune de Saly"></textarea>
+            <button class="btn" type="submit" id="btn-add">Ajouter</button>
+          </form>
+          <p class="result" id="add-result" role="status"></p>
+          <p class="fine">À chaque discussion, chacun reçoit un pseudo au hasard dans cette liste, jamais le même que l'autre. Il change à la discussion suivante. Il faut au moins 2 pseudos, sinon tout le monde s'appelle « Inconnu·e ». Les noms qui ressemblent à un numéro ou un réseau social sont refusés.</p>
+        </div>
+        <div class="box">
+          <div class="box-head">
+            <h3><span id="pseudo-count">0</span> pseudos</h3>
+            <input class="input search" id="pseudo-search" type="search" placeholder="Chercher" aria-label="Chercher un pseudo">
+          </div>
+          <ul class="chips" id="pseudo-list"></ul>
+          <p class="empty" id="pseudo-empty" hidden>Aucun pseudo pour l'instant.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Écouteurs -->
+    <section class="panel" data-panel="listeners" hidden>
+      <div class="kpis">
+        <div class="kpi"><b id="l-ratings">–</b><span>notes reçues</span></div>
+        <div class="kpi"><b id="l-avg">–</b><span>note moyenne</span></div>
+        <div class="kpi"><b id="l-judged">–</b><span>« je me suis senti·e jugé·e »</span></div>
+        <div class="kpi"><b id="l-banned">–</b><span>écouteurs exclus</span></div>
+      </div>
+      <div class="box">
+        <h3>Écouteurs à surveiller</h3>
+        <p class="muted">Exclus automatiquement après 3 « jugé·e », ou une moyenne sous 2,5 après 5 notes. « Réintégrer » efface ses notes et lui permet d'écouter à nouveau.</p>
+        <table class="table" id="flag-table">
+          <thead><tr><th>Écouteur</th><th>Notes</th><th>Moyenne</th><th>Jugé·e</th><th>État</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty" id="flag-empty" hidden>Personne à surveiller. Tout va bien.</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog class="sheet-dlg" id="acc-dlg" aria-labelledby="acc-title">
+    <div class="sheet-in">
+      <header class="sheet-head">
+        <div>
+          <h2 id="acc-title">–</h2>
+          <p class="muted" id="acc-sub"></p>
+        </div>
+        <button class="icon-x" type="button" id="acc-close" aria-label="Fermer">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <p class="sheet-flag" id="acc-flag" hidden></p>
+      <div class="kpis mini">
+        <div class="kpi"><b id="d-spoke">–</b><span>fois parlé</span></div>
+        <div class="kpi"><b id="d-listened">–</b><span>fois écouté</span></div>
+        <div class="kpi"><b id="d-talk">–</b><span>temps total</span></div>
+        <div class="kpi"><b id="d-note">–</b><span id="d-note-sub">note d'écouteur</span></div>
+      </div>
+      <div class="box flat">
+        <div class="box-head"><h3>Ses 30 derniers jours</h3>
+          <span class="legend-inline"><i class="sw sw-spoke"></i>parlé <i class="sw sw-listened"></i>écouté</span>
+        </div>
+        <div class="chart-scroll"><div class="chart wide stacked" id="chart-acc-days"></div></div>
+      </div>
+      <ul class="facts-list">
+        <li><span>Inscrit</span><b id="d-created">–</b></li>
+        <li><span>Dernière visite</span><b id="d-seen">–</b></li>
+        <li><span>Dernière discussion</span><b id="d-lastchat">–</b></li>
+        <li><span>Notes reçues</span><b id="d-ratings">–</b></li>
+        <li><span>Jugé·e par</span><b id="d-judged">–</b></li>
+        <li><span>Signalements</span><b id="d-reports">–</b></li>
+        <li><span>Numéros ou réseaux bloqués</span><b id="d-contacts">–</b></li>
+      </ul>
+
+      <div class="sheet-actions" id="acc-actions">
+        <form class="block-form" id="block-form">
+          <label for="block-reason">Suspendre ce compte</label>
+          <input class="input" id="block-reason" maxlength="300" placeholder="Raison (gardée dans l'admin seulement)">
+          <p class="fine">Le compte est coupé tout de suite et ne peut plus ni parler ni écouter.</p>
+          <button class="btn small warn-btn" type="submit">Suspendre</button>
+        </form>
+        <button class="btn small ghost" type="button" id="btn-unblock" hidden>Réintégrer ce compte</button>
+        <div class="danger-zone">
+          <button class="btn small danger" type="button" id="btn-del-start">Supprimer ce compte</button>
+          <div class="del-confirm" id="del-confirm" hidden>
+            <p>Le compte, son historique et ses notes sont effacés pour de bon. La personne pourra recréer un compte avec le même numéro.</p>
+            <div class="row-btns">
+              <button class="btn small ghost" type="button" id="btn-del-cancel">Annuler</button>
+              <button class="btn small del-btn" type="button" id="btn-del-ok">Supprimer définitivement</button>
+            </div>
+          </div>
+        </div>
+        <p class="field-msg" id="acc-msg" role="alert"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/admin.js"></script>
+</body>
+</html>
