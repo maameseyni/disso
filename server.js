@@ -539,7 +539,8 @@ function notifyMessage(room, toRole, kind) {
 }
 
 /** Quelqu'un attend depuis une minute sans écouteur : on prévient des écouteurs volontaires. */
-const WAIT_ALERT_MS = Number(process.env.WAIT_ALERT_MS || 60000);
+// Délai avant de prévenir les écouteurs (0 = dès que quelqu'un attend sans écouteur libre).
+const WAIT_ALERT_MS = Number(process.env.WAIT_ALERT_MS || 0);
 const ALERT_EVERY_MS = 30 * 60 * 1000;
 async function alertListeners() {
   if (listenQueue.length) return;
@@ -1356,6 +1357,8 @@ async function join(ws, role) {
     c.state = 'queued';
     c.role = role;
     send(ws, { t: 'queued', role });
+    // Personne n'est libre pour écouter : on prévient tout de suite les écouteurs volontaires.
+    if (role === 'speak') alertListeners().catch((e) => console.error('alerte écouteurs', e.message));
   }
   broadcastStats();
 }
