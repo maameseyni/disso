@@ -397,7 +397,8 @@ async function apiPasskeyRegisterOptions(req, res) {
       // Identifiant opaque : jamais de nom, d'e-mail ni de numéro.
       user: { id: passkey.b64u(crypto.createHash('sha256').update('disso-user:' + userId).digest().subarray(0, 16)), name: 'Compte Disso', displayName: 'Compte Disso' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -8 }, { type: 'public-key', alg: -257 }],
-      authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+      hints: ['client-device'],
       attestation: 'none',
       timeout: 120000,
       excludeCredentials: existing.map((id) => ({ type: 'public-key', id })),
@@ -434,7 +435,7 @@ async function apiPasskeyLoginOptions(req, res) {
   if (!ch) return json(res, 503, { error: 'Réessaie dans un instant.' });
   json(res, 200, {
     challengeId: ch.id,
-    publicKey: { challenge: ch.challenge, rpId: site.rpId, userVerification: 'required', timeout: 120000, allowCredentials: [] },
+    publicKey: { challenge: ch.challenge, rpId: site.rpId, userVerification: 'required', timeout: 120000, allowCredentials: [], hints: ['client-device'] },
   });
 }
 

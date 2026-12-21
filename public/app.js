@@ -50,6 +50,7 @@
   /* ---------- Outils ---------- */
 
   function show(name) {
+    if (name === 'phone' && typeof onEntryShown === 'function') onEntryShown();
     if (name !== 'waiting') stopTips();
     if (name !== 'chat' && !$('#match').hidden) $('#match').hidden = true;
     if (name !== 'chat') closeAsk(false);
@@ -1223,6 +1224,35 @@
   });
   const pkCancelled = (err) => err && (err.name === 'NotAllowedError' || err.name === 'AbortError');
 
+  // Safari (iPhone) n'ouvre la demande de clé que si elle part tout de suite après l'appui :
+  // on prépare donc le défi avant, quand l'écran s'affiche.
+  const PK_FRESH = 4 * 60 * 1000;
+  const prepared = { register: null, login: null };
+  async function prepare(kind) {
+    const p = prepared[kind];
+    if (p && Date.now() - p.at < PK_FRESH) return p;
+    try {
+      const opt = kind === 'register'
+        ? await postJson('/api/passkey/register/options', { token: S.token })
+        : await postJson('/api/passkey/login/options', {});
+      const pk = opt.publicKey;
+      pk.challenge = fromB64u(pk.challenge);
+      if (pk.user) pk.user.id = fromB64u(pk.user.id);
+      if (pk.excludeCredentials) pk.excludeCredentials = pk.excludeCredentials.map((c) => ({ ...c, id: fromB64u(c.id) }));
+      prepared[kind] = { at: Date.now(), challengeId: opt.challengeId, publicKey: pk };
+      return prepared[kind];
+    } catch {
+      prepared[kind] = null;
+      return null;
+    }
+  }
+  /** Défi prêt et frais, pris tel quel (sans attente). Il sert une seule fois. */
+  function takePrepared(kind) {
+    const p = prepared[kind];
+    prepared[kind] = null;
+    return p && Date.now() - p.at < PK_FRESH ? p : null;
+  }
+
   function renderProtect() {
     const box = $('#protect');
     box.hidden = !pkSupported || !S.token;
@@ -1230,6 +1260,7 @@
     box.classList.toggle('done', done);
     $('#btn-protect').hidden = done;
     $('#protect-done').hidden = !done;
+    if (!box.hidden && !done) prepare('register');
     $('#protect-title').textContent = done ? 'Protégé sur ce téléphone' : 'Protéger avec ton téléphone';
     $('#protect-sub').textContent = done
       ? 'Reviens avec ton empreinte ou ton visage.'
@@ -1238,14 +1269,19 @@
 
   $('#btn-protect').addEventListener('click', async () => {
     const btn = $('#btn-protect');
+    const opt = takePrepared('register');
+    if (!opt) {
+      // Pas de défi prêt : on le prépare et on redemande un appui.
+      btn.disabled = true;
+      const ok = await prepare('register');
+      btn.disabled = false;
+      toast(ok ? 'Appuie encore une fois sur Activer.' : 'Impossible de préparer la protection. Vérifie ta connexion.');
+      return;
+    }
     btn.disabled = true;
     try {
-      const opt = await postJson('/api/passkey/register/options', { token: S.token });
-      const pk = opt.publicKey;
-      pk.challenge = fromB64u(pk.challenge);
-      pk.user.id = fromB64u(pk.user.id);
-      pk.excludeCredentials = (pk.excludeCredentials || []).map((c) => ({ ...c, id: fromB64u(c.id) }));
-      const cred = await navigator.credentials.create({ publicKey: pk });
+      // Aucune attente avant cet appel : c'est lui qui ouvre Face ID, Touch ID ou le code du téléphone.
+      const cred = await navigator.credentials.create({ publicKey: opt.publicKey });
       await postJson('/api/passkey/register/verify', { token: S.token, challengeId: opt.challengeId, credential: credJson(cred) });
       store.set('disso.passkey', '1');
       renderProtect();
@@ -1255,32 +1291,51 @@
         store.set('disso.passkey', '1');
         renderProtect();
         toast('Ce téléphone protège déjà ton compte.');
-      } else if (!pkCancelled(err)) toast(netError(err));
+      } else if (pkCancelled(err)) {
+        toast("Protection annulée. Ton téléphone doit avoir un code de verrouillage et le trousseau activé.");
+      } else toast(netError(err));
     } finally {
       btn.disabled = false;
+      if (store.get('disso.passkey', '') !== '1') prepare('register');
     }
   });
 
   $('#btn-pk-login').hidden = !pkSupported;
   $('#btn-pk-login').addEventListener('click', async () => {
     const btn = $('#btn-pk-login');
-    btn.disabled = true;
     $('#recover-msg').textContent = '';
+    const opt = takePrepared('login');
+    if (!opt) {
+      btn.disabled = true;
+      const ok = await prepare('login');
+      btn.disabled = false;
+      $('#recover-msg').textContent = ok ? 'Appuie encore une fois pour te connecter.' : 'Pas de connexion internet.';
+      return;
+    }
+    btn.disabled = true;
     try {
-      const opt = await postJson('/api/passkey/login/options', {});
-      const pk = opt.publicKey;
-      pk.challenge = fromB64u(pk.challenge);
-      const cred = await navigator.credentials.get({ publicKey: pk });
+      const cred = await navigator.credentials.get({ publicKey: opt.publicKey });
       const data = await postJson('/api/passkey/login/verify', { challengeId: opt.challengeId, credential: credJson(cred) });
       saveAccount(data);
       store.set('disso.passkey', '1');
       goHome();
       toast('Content de te revoir.');
     } catch (err) {
-      if (!pkCancelled(err)) $('#recover-msg').textContent = netError(err);
+      if (pkCancelled(err)) $('#recover-msg').textContent = "Connexion annulée, ou aucune clé Disso sur ce téléphone.";
+      else $('#recover-msg').textContent = netError(err);
     } finally {
       btn.disabled = false;
+      if (!S.token) prepare('login');
     }
+  });
+
+  function onEntryShown() {
+    if (pkSupported) prepare('login');
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !pkSupported) return;
+    if (S.screen === 'phone') prepare('login');
+    if (S.screen === 'code' && store.get('disso.passkey', '') !== '1') prepare('register');
   });
 
   function saveAccount(data) {
