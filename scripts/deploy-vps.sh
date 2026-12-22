@@ -63,4 +63,14 @@ systemctl is-active --quiet disso
 
 curl -fsS "http://127.0.0.1:${PORT}/api/health"
 echo
+
+# Sauvegarde de nuit : installée toute seule dès que BACKUP_PASSPHRASE est dans .env.
+if grep -q '^BACKUP_PASSPHRASE=.\{16,\}' .env; then
+  if ! systemctl is-enabled --quiet disso-sauvegarde.timer 2>/dev/null; then
+    echo "deploy-vps: installation de la sauvegarde de nuit…"
+    bash scripts/vps-sauvegarde-quotidienne.sh || echo "deploy-vps: la sauvegarde n'a pas pu s'installer (voir ci-dessus)." >&2
+  fi
+else
+  echo "deploy-vps: sauvegarde de nuit inactive : ajoute BACKUP_PASSPHRASE (16 caractères ou plus) dans .env."
+fi
 echo "deploy-vps: OK commit $(git rev-parse --short HEAD)"

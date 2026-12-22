@@ -157,7 +157,7 @@
       $$('.tab').forEach((x) => x.classList.toggle('on', x === t));
       $$('.panel').forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
       if (t.dataset.tab === 'accounts') loadAccounts();
-      if (t.dataset.tab === 'overview') loadErrors();
+      if (t.dataset.tab === 'overview') { loadErrors(); loadBackups(); }
       if (t.dataset.tab === 'moderation') { loadModeration(); loadLog(); }
       showPeriodBar(t.dataset.tab);
     })
@@ -169,7 +169,7 @@
     try {
       data = await api(`/api/admin/stats?days=${period}`);
       render();
-      if (!$('[data-panel="overview"]').hidden) loadErrors();
+      if (!$('[data-panel="overview"]').hidden) { loadErrors(); loadBackups(); }
       if (!$('[data-panel="accounts"]').hidden) loadAccounts();
       loadModeration();
       if (!$('[data-panel="moderation"]').hidden) loadLog();
@@ -919,6 +919,37 @@
   };
   let logRows = [];
   let logFilter = 'all';
+  async function loadBackups() {
+    let d;
+    try {
+      d = await api('/api/admin/backups');
+    } catch {
+      return;
+    }
+    const state = $('#bk-state');
+    const line = $('#bk-line');
+    const last = d.backups && d.backups[0];
+    const fresh = last && last.at && Date.now() - last.at < 36 * 3600 * 1000;
+    state.className = 'pill-state' + (fresh ? ' ok' : ' warn');
+    if (!d.supported) {
+      state.textContent = 'Indisponible';
+      line.textContent = 'Les sauvegardes demandent Supabase.';
+    } else if (!d.configured) {
+      state.textContent = 'À activer';
+      line.textContent = 'Ajoute BACKUP_PASSPHRASE dans le .env du serveur : la sauvegarde de nuit s\'activera à la prochaine mise en ligne.';
+    } else if (d.error) {
+      state.textContent = 'Erreur';
+      line.textContent = d.error;
+    } else if (!last) {
+      state.textContent = 'En attente';
+      line.textContent = 'Aucune sauvegarde pour l\'instant. La première arrive à la prochaine mise en ligne.';
+    } else {
+      state.textContent = fresh ? 'À jour' : 'En retard';
+      line.textContent = `Dernière sauvegarde ${ago(last.at)} · ${d.backups.length} gardée${d.backups.length > 1 ? 's' : ''}`;
+      line.title = new Date(last.at).toLocaleString('fr-FR');
+    }
+  }
+
   async function loadErrors() {
     let list;
     try {

@@ -1138,6 +1138,15 @@ async function apiAdmin(req, res, urlPath) {
     return json(res, 200, await adminUsers());
   }
   if (urlPath === '/api/admin/log' && req.method === 'GET') return json(res, 200, { log: await db.listAdminLog(300) });
+  if (urlPath === '/api/admin/backups' && req.method === 'GET') {
+    const configured = String(process.env.BACKUP_PASSPHRASE || '').length >= 16;
+    if (typeof db.listBackups !== 'function') return json(res, 200, { configured, supported: false, backups: [] });
+    try {
+      return json(res, 200, { configured, supported: true, backups: (await db.listBackups()).slice(0, 14) });
+    } catch (e) {
+      return json(res, 200, { configured, supported: true, backups: [], error: 'Coffre des sauvegardes illisible.' });
+    }
+  }
   if (urlPath === '/api/admin/errors' && req.method === 'GET') {
     const list = [...appErrors.values()].sort((a, b) => b.last - a.last);
     return json(res, 200, { errors: list, since: SERVER_STARTED });

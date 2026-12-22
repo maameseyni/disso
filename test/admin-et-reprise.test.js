@@ -126,3 +126,14 @@ test("les erreurs de l'app arrivent dans l'admin, sans rien sur la personne", as
   assert.ok(e.agents['Safari · iPhone']);
   assert.equal((await adminGet('/api/admin/errors', 'faux')).status, 401);
 });
+
+test('l’admin voit l’état des sauvegardes sans la phrase secrète', async () => {
+  const r = await adminGet('/api/admin/backups');
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.equal(d.configured, false);
+  assert.equal(d.supported, false, 'pas de coffre sans Supabase');
+  assert.deepEqual(d.backups, []);
+  assert.ok(!JSON.stringify(d).includes('PASSPHRASE'));
+  assert.equal((await adminGet('/api/admin/backups', 'faux')).status, 401);
+});
