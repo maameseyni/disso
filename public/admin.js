@@ -914,6 +914,7 @@
     reports_dismiss: ['Signalements ignorés', 'actions'],
     listener_reset: ['Écouteur réintégré', 'actions'],
     errors_clear: ['Erreurs effacées', 'actions'],
+    backup_phrase_kept: ['Phrase des sauvegardes gardée', 'actions'],
     pseudos_add: ['Pseudos ajoutés', 'actions'],
     pseudos_remove: ['Pseudos retirés', 'actions'],
   };
@@ -926,6 +927,8 @@
     } catch {
       return;
     }
+    $('#bk-phrase').hidden = !d.phrase;
+    $('#bk-phrase-value').textContent = d.phrase || '';
     const state = $('#bk-state');
     const line = $('#bk-line');
     const last = d.backups && d.backups[0];
@@ -949,6 +952,25 @@
       line.title = new Date(last.at).toLocaleString('fr-FR');
     }
   }
+
+  $('#bk-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('#bk-phrase-value').textContent);
+      toast('Phrase copiée.');
+    } catch {
+      toast('Sélectionne la phrase et copie-la à la main.');
+    }
+  });
+  $('#bk-kept').addEventListener('click', async () => {
+    try {
+      await api('/api/admin/backups/kept', { method: 'POST', body: {} });
+      $('#bk-phrase-value').textContent = '';
+      $('#bk-phrase').hidden = true;
+      toast('Noté. La phrase ne sera plus affichée.');
+    } catch (e) {
+      toast(e.message);
+    }
+  });
 
   async function loadErrors() {
     let list;

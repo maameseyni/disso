@@ -32,6 +32,15 @@ echo "deploy-vps: tests…"
 # Si un test échoue sur le serveur, on s'arrête ici : la version en ligne reste en place.
 npm test
 
+# Phrase des sauvegardes : créée ici une seule fois si elle manque. Elle n'est jamais affichée
+# dans le journal : l'admin la montre une seule fois, pour la garder ailleurs que sur le serveur.
+if ! grep -q '^BACKUP_PASSPHRASE=.\{16,\}' .env; then
+  echo "deploy-vps: création de la phrase des sauvegardes…"
+  [ -n "$(tail -c1 .env)" ] && echo >> .env
+  echo "BACKUP_PASSPHRASE=$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('base64url'))")" >> .env
+  chmod 600 .env
+fi
+
 PORT="$(awk -F= '/^PORT=/{print $2}' .env | tr -d '[:space:]')"
 PORT="${PORT:-3010}"
 
@@ -70,7 +79,5 @@ if grep -q '^BACKUP_PASSPHRASE=.\{16,\}' .env; then
     echo "deploy-vps: installation de la sauvegarde de nuit…"
     bash scripts/vps-sauvegarde-quotidienne.sh || echo "deploy-vps: la sauvegarde n'a pas pu s'installer (voir ci-dessus)." >&2
   fi
-else
-  echo "deploy-vps: sauvegarde de nuit inactive : ajoute BACKUP_PASSPHRASE (16 caractères ou plus) dans .env."
 fi
 echo "deploy-vps: OK commit $(git rev-parse --short HEAD)"

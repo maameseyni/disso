@@ -74,6 +74,7 @@ const STAT_FIELDS = {
 };
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
+const PHRASE_KEPT_FILE = path.join(DATA_DIR, 'phrase-sauvegarde-gardee.txt');
 
 function loadSecret() {
   if (process.env.PHONE_HMAC_KEY) {
@@ -1145,13 +1146,21 @@ async function apiAdmin(req, res, urlPath) {
     return json(res, 200, await adminUsers());
   }
   if (urlPath === '/api/admin/log' && req.method === 'GET') return json(res, 200, { log: await db.listAdminLog(300) });
+  if (urlPath === '/api/admin/backups/kept' && req.method === 'POST') {
+    fs.writeFileSync(PHRASE_KEPT_FILE, new Date().toISOString(), { mode: 0o600 });
+    logAdmin(req, 'backup_phrase_kept');
+    return json(res, 200, { ok: true });
+  }
   if (urlPath === '/api/admin/backups' && req.method === 'GET') {
     const configured = String(process.env.BACKUP_PASSPHRASE || '').length >= 16;
-    if (typeof db.listBackups !== 'function') return json(res, 200, { configured, supported: false, backups: [] });
+    // La phrase n'est montrée qu'une fois : jusqu'à ce que l'admin confirme l'avoir gardée.
+    const phrase = configured && !fs.existsSync(PHRASE_KEPT_FILE) ? process.env.BACKUP_PASSPHRASE : undefined;
+    const reply = (o) => json(res, 200, phrase ? { ...o, phrase } : o);
+    if (typeof db.listBackups !== 'function') return reply({ configured, supported: false, backups: [] });
     try {
-      return json(res, 200, { configured, supported: true, backups: (await db.listBackups()).slice(0, 14) });
+      return reply({ configured, supported: true, backups: (await db.listBackups()).slice(0, 14) });
     } catch (e) {
-      return json(res, 200, { configured, supported: true, backups: [], error: 'Coffre des sauvegardes illisible.' });
+      return reply({ configured, supported: true, backups: [], error: 'Coffre des sauvegardes illisible.' });
     }
   }
   if (urlPath === '/api/admin/errors' && req.method === 'GET') {
