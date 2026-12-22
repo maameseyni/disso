@@ -39,11 +39,18 @@ const RATE_MAX = 15;
 const RATING_TTL_MS = 30 * 60 * 1000;
 const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
 
-const MAX_CLIENTS = Number(process.env.MAX_CLIENTS) || 2000;
-const MAX_PER_IP = Number(process.env.MAX_PER_IP) || 8;
-const MAX_QUEUE = Number(process.env.MAX_QUEUE) || 2000;
-const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 1000;
-const MAX_VOICE_RAM = Number(process.env.MAX_VOICE_RAM) || 64 * 1024 * 1024;
+// Aucun plafond de personnes par défaut : connexions, files et discussions sont illimitées.
+// Chacun peut être remis par le .env si un jour c'est utile (MAX_CLIENTS, MAX_PER_IP, MAX_QUEUE, MAX_ROOMS).
+// Pas de limite par adresse IP : au Sénégal, beaucoup de téléphones partagent la même IP chez l'opérateur.
+const limitFromEnv = (name) => Number(process.env[name]) > 0 ? Number(process.env[name]) : Infinity;
+const MAX_CLIENTS = limitFromEnv('MAX_CLIENTS');
+const MAX_PER_IP = limitFromEnv('MAX_PER_IP');
+const MAX_QUEUE = limitFromEnv('MAX_QUEUE');
+const MAX_ROOMS = limitFromEnv('MAX_ROOMS');
+// Mémoire pour les vocaux pas encore écoutés : la moitié de ce que Node peut utiliser,
+// pour que le serveur ne tombe jamais à court (environ 1 Go sur un serveur de 4 Go).
+const MAX_VOICE_RAM = Number(process.env.MAX_VOICE_RAM) ||
+  Math.floor(Math.min(require('v8').getHeapStatistics().heap_size_limit * 0.5, require('os').totalmem() * 0.35));
 
 const PSEUDO_MAX_LEN = 24;
 const PSEUDO_MAX_COUNT = 5000;
@@ -1340,7 +1347,20 @@ function queueStats() {
   return { t: 'stats', listeners: listenQueue.length, speakers: speakQueue.length, online, chats: Math.floor(chatting / 2) };
 }
 
+// Les compteurs d'attente partent au plus 3 fois par seconde, même s'il y a beaucoup de mouvement :
+// à des milliers de personnes, chaque arrivée ne déclenche pas un envoi à tout le monde.
+let statsTimer = null;
+let statsLast = 0;
 function broadcastStats() {
+  if (statsTimer) return;
+  const wait = Math.max(0, statsLast + 330 - Date.now());
+  statsTimer = setTimeout(() => {
+    statsTimer = null;
+    statsLast = Date.now();
+    sendStatsNow();
+  }, wait);
+}
+function sendStatsNow() {
   const payload = JSON.stringify(queueStats());
   for (const ws of wss.clients) {
     if (ws.readyState === 1 && ws.c && ws.c.userId && !ws.c.kicked && ws.c.state !== 'chat') ws.send(payload);
