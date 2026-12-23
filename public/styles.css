@@ -166,7 +166,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
   margin-left: auto;
   width: 40px; height: 40px; border-radius: 50%;
   display: grid; place-items: center;
-  color: var(--muted); background: var(--surface); border: 1px solid var(--line);
+  color: var(--text); background: var(--surface); border: 1px solid var(--line);
   box-shadow: var(--elev);
   cursor: pointer; transition: color .2s, transform .3s;
 }
