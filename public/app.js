@@ -96,6 +96,7 @@
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${location.host}/ws`);
     S.ws = ws;
+    S.ready = false;
     ws.onopen = () => {
       S.retry = 0;
       setOnline(true);
@@ -121,8 +122,14 @@
     };
   }
 
+  /** L'autre a mis l'app en arrière-plan : mention discrète et pastille grise. */
+  function setGone(gone) {
+    $('#partner-role').textContent = gone ? "pas là pour l'instant" : S.role === 'speak' ? "t'écoute" : 'a besoin de parler';
+    $('.chat-head').classList.toggle('gone', gone);
+  }
+
   function send(obj) {
-    if (S.ws && S.ws.readyState === 1) {
+    if (S.ws && S.ws.readyState === 1 && (S.ready || obj.t === 'hello')) {
       S.ws.send(JSON.stringify(obj));
       return true;
     }
@@ -139,6 +146,8 @@
   function handle(m) {
     switch (m.t) {
       case 'welcome':
+        S.reviving = false;
+        S.ready = true;
         S.inactivityMs = m.inactivityMs || S.inactivityMs;
         S.canListen = !!m.canListen;
         S.trained = !!m.trained;
@@ -174,7 +183,11 @@
       case 'away':
         if (S.screen === 'chat') { S.awayMs = m.ms || 45000; S.awayUntil = Date.now() + S.awayMs; renderAway(); }
         break;
+      case 'gone':
+        if (S.screen === 'chat') setGone(true);
+        break;
       case 'back':
+        setGone(false);
         if (S.screen === 'chat' && S.awayUntil) toast(`${S.partner || "L'autre personne"} est de retour.`);
         S.awayUntil = 0;
         renderAway();
@@ -216,8 +229,8 @@
         break;
       case 'error':
         if (m.code === 'auth') {
-          // Compte inconnu ou session expirée : on revient à l'entrée
-          signOut();
+          // Session inconnue : on retrouve le compte avec le code gardé sur ce téléphone, sinon retour à l'entrée
+          reviveSession();
         } else if (m.code === 'full') {
           show('home');
           toast('Trop de monde en ce moment. Réessaie dans un moment.');
@@ -720,7 +733,7 @@
     S.role = m.role;
     S.partner = m.partner;
     $('#partner-name').textContent = m.partner;
-    $('#partner-role').textContent = m.role === 'speak' ? "t'écoute" : 'a besoin de parler';
+    setGone(false);
     // Son propre pseudo, discret, pour savoir comment l'autre nous voit
     const showMe = Boolean(m.me && m.me !== m.partner);
     $('#me-name').textContent = showMe ? m.me : '';
@@ -1532,7 +1545,7 @@
       body: JSON.stringify(body),
     });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || 'Impossible de continuer pour le moment.');
+    if (!r.ok) throw Object.assign(new Error(data.error || 'Impossible de continuer pour le moment.'), { status: r.status });
     return data;
   }
   const netError = (err) => (navigator.onLine === false ? 'Pas de connexion internet.'
@@ -1746,7 +1759,7 @@
     }
   });
 
-/* ---------- Menu du compte (bouton rond dans le menu en haut de l'accueil) ---------- */
+/* ---------- Menu du compte (bouton rond en haut de l'accueil) ---------- */
   const fan = $('#fan');
   /** Place les actions visibles sur l'arc (5 ou 6 selon que « Installer » est proposé). */
   function layoutFan() {
@@ -1830,6 +1843,29 @@
     if (!S.ws || S.ws.readyState > 1) {
       setOnline(false);
       connect();
+    }
+  }
+
+  /** La session ne marche plus : le code gardé sur ce téléphone en ouvre une nouvelle, sans rien demander. */
+  async function reviveSession() {
+    const code = store.get('disso.code', '');
+    const ws = S.ws;
+    S.ws = null;
+    if (ws) ws.close();
+    if (!code || S.reviving) { S.reviving = false; signOut(); return; }
+    S.reviving = true;
+    try {
+      saveAccount(await postJson('/api/account/recover', { code }));
+      connect();
+    } catch (err) {
+      if (err.status !== 401) { // réseau ou serveur indisponible : on garde le compte et on réessaie
+        S.reviving = false;
+        setOnline(false);
+        setTimeout(connect, 3000);
+        return;
+      }
+      S.reviving = false;
+      signOut();
     }
   }
 
@@ -2013,6 +2049,7 @@
   function renderInstall() {
     const later = Number(store.get('disso.installLater', '0'));
     const mobile = isIos || /android/i.test(navigator.userAgent) || installEvent;
+    if (isIos) $('#install-why').textContent = 'Pour recevoir les notifications';
     $('#install-card').hidden = isStandalone() || !mobile || Date.now() < later;
   }
   async function installApp() {
@@ -2024,6 +2061,9 @@
       renderInstall();
       return;
     }
+    $('#install-lead').textContent = isIos
+      ? "Sur iPhone, il faut installer Disso pour recevoir les notifications."
+      : 'Installe Disso pour bien recevoir les notifications et l\'ouvrir plus vite.';
     $('#install-ios').hidden = !isIos;
     $('#install-android').hidden = isIos;
     openSheet($('#install-sheet'));
@@ -2146,7 +2186,12 @@
         : Notification.permission === 'denied'
           ? (isIos ? 'Les notifications sont bloquées. Va dans Réglages, puis Notifications, puis Disso, et autorise-les.' : 'Les notifications sont bloquées pour Disso. Autorise-les dans les réglages du navigateur.')
           : "Disso ne montre jamais le contenu d'un message dans une notification.";
-    $('#notif-nudge').hidden = !pushReady() || !!p.messages || store.get('disso.nudgeOff', '') === '1';
+    // Pendant l'attente : proposer d'activer, ou dire qu'il faut d'abord installer Disso (iPhone).
+    $('#nudge-text').textContent = needInstall
+      ? "Installe Disso pour être prévenu·e quand on t'écrit"
+      : "Être prévenu·e d'un message quand Disso est fermé";
+    $('#btn-nudge-on').textContent = needInstall ? 'Voir comment' : 'Activer';
+    $('#notif-nudge').hidden = !needInstall && (!pushReady() || !!p.messages || store.get('disso.nudgeOff', '') === '1');
   }
   $('#btn-notif').addEventListener('click', () => { renderNotif(); openSheet($('#notif-sheet')); });
   /** Ce qui empêche les notifications sur ce téléphone, ou rien. */
@@ -2168,6 +2213,7 @@
   $('#notif-messages').addEventListener('change', (e) => onSwitch(e, 'messages'));
   $('#notif-waiting').addEventListener('change', (e) => onSwitch(e, 'waiting'));
   $('#btn-nudge-on').addEventListener('click', async () => {
+    if (notifBlocker() === 'install') { installApp(); return; }
     const ok = await setNotif({ messages: true });
     if (ok) toast('Tu seras prévenu·e si on t\'écrit pendant que Disso est fermé.');
     else store.set('disso.nudgeOff', '1');
@@ -2176,12 +2222,12 @@
 
   /* Le serveur sait si Disso est sous tes yeux, pour ne prévenir que si besoin. */
   function sendVisibility() {
-    if (S.ws && S.ws.readyState === 1) send({ t: 'vis', hidden: document.visibilityState !== 'visible' });
+    if (S.ws && S.ws.readyState === 1 && S.ready) send({ t: 'vis', hidden: document.visibilityState !== 'visible' });
   }
   document.addEventListener('visibilitychange', sendVisibility);
   // Fermeture réelle de la page (pas un simple passage en arrière-plan).
   window.addEventListener('pagehide', (e) => {
-    if (!e.persisted && S.ws && S.ws.readyState === 1) send({ t: 'leaving' });
+    if (!e.persisted && S.ws && S.ws.readyState === 1 && S.ready) send({ t: 'leaving' });
   });
 
   // Toucher une notification « quelqu'un attend » ouvre l'écoute.

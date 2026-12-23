@@ -1506,7 +1506,7 @@ function createRoom(speaker, listener) {
     exchanged: false,
     ended: false,
     log: [],
-    away: { speak: null, listen: null },
+    away: { speak: null, listen: null }, soft: {},
     messages: 0,
     voices: 0,
     blocked: 0,
@@ -1560,6 +1560,8 @@ function leaveSeat(ws) {
       room.away[role] = null;
       endRoom(room, 'partner', ws, 'left');
     }, INACTIVITY_MS);
+    room.soft[role] = true;
+    send(partnerOf(ws), { t: 'gone' }); // juste une mention discrète, sans compte à rebours
     return;
   }
   room.away[role] = setTimeout(() => {
@@ -1567,6 +1569,41 @@ function leaveSeat(ws) {
     endRoom(room, 'partner', ws, 'left');
   }, RESUME_MS);
   send(partnerOf(ws), { t: 'away', ms: RESUME_MS });
+}
+
+/**
+ * App rouverte alors que l'ancienne connexion n'est pas encore tombée (app tuée, réseau changé) :
+ * on libère l'ancienne place. Si elle répond encore et qu'elle est à l'écran, c'est un autre onglet : on n'y touche pas.
+ */
+async function freeStaleSeat(ws, userId) {
+  for (const room of rooms.values()) {
+    for (const role of ['speak', 'listen']) {
+      const seat = role === 'speak' ? room.speaker : room.listener;
+      if (seat === ws || room.away[role] || !seat.c || seat.c.userId !== userId) continue;
+      const open = seat.readyState === 1 && !seat.c.hidden && !seat.c.leaving;
+      if (open && (await answersPing(seat))) return;
+      if (room.ended || room.away[role] || seat.c.kicked || ws.c.kicked) return;
+      seat.c.kicked = true; // sa fermeture ne compte plus comme un départ
+      trackIp(seat.c.ip, -1);
+      seat.terminate();
+      room.away[role] = setTimeout(() => {}, 0); // place libre, reprise juste après
+      return;
+    }
+  }
+}
+
+function answersPing(ws, ms = 1500) {
+  return new Promise((resolve) => {
+    const done = (ok) => {
+      clearTimeout(timer);
+      ws.off('pong', yes);
+      resolve(ok);
+    };
+    const yes = () => done(true);
+    const timer = setTimeout(() => done(false), ms);
+    ws.on('pong', yes);
+    try { ws.ping(); } catch { done(false); }
+  });
 }
 
 function resumeSeat(ws) {
@@ -1577,6 +1614,7 @@ function resumeSeat(ws) {
       if (!room.away[role] || !seat.c || seat.c.userId !== userId) continue;
       clearTimeout(room.away[role]);
       room.away[role] = null;
+      room.soft[role] = false;
       Object.assign(ws.c, { state: 'chat', role, room, pseudo: seat.c.pseudo, pendingRate: null });
       seat.c.state = 'idle';
       seat.c.room = null;
@@ -1606,6 +1644,7 @@ function sendResume(ws, room) {
     }),
   });
   send(partner, { t: 'back' });
+  if (room.soft[role === 'speak' ? 'listen' : 'speak']) send(ws, { t: 'gone' });
 }
 
 function partnerOf(ws) {
@@ -1686,12 +1725,25 @@ async function onMessage(ws, raw, isBinary) {
   }
   if (!m || typeof m.t !== 'string') return;
   const c = ws.c;
-  if (m.t !== 'hello' && !c.userId) return send(ws, { t: 'error', code: 'auth' });
+  if (m.t !== 'hello' && !c.userId) return; // pas identifié : seul « hello » peut dire que la session est morte
 
   switch (m.t) {
     case 'hello': {
-      const userId = c.userId || (await db.userFromTokenHash(sha256(String(m.token || ''))));
+      let userId = c.userId;
+      if (!userId) {
+        try {
+          userId = await db.userFromTokenHash(sha256(String(m.token || '')));
+        } catch (e) {
+          // Base injoignable un instant : l'app réessaie, elle n'est surtout pas déconnectée.
+          console.error('identification', e.message);
+          try { ws.close(1013, 'retry'); } catch { /* déjà fermé */ }
+          return;
+        }
+      }
+      if (c.kicked) return; // fermée entre-temps
       if (!userId) return send(ws, { t: 'error', code: 'auth' });
+      if (c.state === 'idle') await freeStaleSeat(ws, userId);
+      if (c.kicked) return;
       c.userId = userId;
       db.touch(userId).catch(() => {});
       markActive(userId);
