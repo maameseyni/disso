@@ -20,6 +20,16 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+# Si une étape échoue avant le redémarrage, on remet les fichiers d'avant : sinon les nouvelles pages
+# parleraient à un ancien serveur.
+PREV_COMMIT="${PREV_COMMIT:-$(git rev-parse HEAD)}"
+revenir() {
+  echo "deploy-vps: ÉCHEC, retour à ${PREV_COMMIT}" >&2
+  git reset --hard "${PREV_COMMIT}" || true
+  npm ci --omit=dev || true
+}
+trap revenir ERR
+
 echo "deploy-vps: fetch origin/${BRANCH}…"
 git fetch origin "${BRANCH}"
 git checkout "${BRANCH}"
@@ -65,6 +75,7 @@ if [ "${DEPLOY_NOW:-0}" != "1" ] && systemctl is-active --quiet disso && printf 
   done
 fi
 
+trap - ERR
 echo "deploy-vps: redémarrage…"
 systemctl restart disso
 sleep 2

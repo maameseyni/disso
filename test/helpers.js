@@ -17,6 +17,8 @@ async function startServer(extraEnv = {}) {
     env: {
       ...process.env,
       NODE_ENV: 'test',
+      DISSO_SANS_ENV: '1',
+      BACKUP_PASSPHRASE: '',
       DB: 'memory',
       PORT: String(port),
       DATA_DIR: dataDir,

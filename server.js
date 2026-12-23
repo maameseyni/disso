@@ -25,6 +25,8 @@ const db = createDb();
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// La version lue au démarrage : permet de voir si le serveur a bien redémarré avec les nouvelles pages.
+const VERSION = (/disso-v\d+/.exec(fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8')) || ['?'])[0];
 const SERVER_STARTED = Date.now();
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 
@@ -1298,7 +1300,7 @@ async function onRequest(req, res) {
     return;
   }
   try {
-    if (urlPath === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true, draining, rooms: rooms.size });
+    if (urlPath === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true, draining, rooms: rooms.size, version: VERSION });
     if (urlPath === '/api/account/create' && req.method === 'POST') return await apiAccountCreate(req, res);
     if (urlPath === '/api/account/recover' && req.method === 'POST') return await apiAccountRecover(req, res);
     if (urlPath === '/api/account/rotate' && req.method === 'POST') return await apiAccountRotate(req, res);

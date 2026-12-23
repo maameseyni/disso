@@ -41,6 +41,7 @@ jobs:
             export DISSO_ROOT=/opt/disso
             export DEPLOY_BRANCH=main
             cd "${DISSO_ROOT}"
+            export PREV_COMMIT="$(git rev-parse HEAD)"
             git fetch origin "${DEPLOY_BRANCH}"
             git checkout "${DEPLOY_BRANCH}"
             git reset --hard "origin/${DEPLOY_BRANCH}"
