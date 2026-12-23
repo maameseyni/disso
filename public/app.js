@@ -2237,9 +2237,9 @@
 
   const spent = (ms) => {
     const min = Math.round(ms / 60000);
-    if (min < 1) return ms > 0 ? 'moins de 1 min' : '0 min';
+    if (min < 1) return ms > 0 ? '1 min' : '0 min';
     const h = Math.floor(min / 60);
-    return h ? `${h} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}` : `${min} min`;
+    return h ? `${h.toLocaleString('fr-FR')} h${h < 100 && min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}` : `${min} min`;
   };
   $('#btn-stars').addEventListener('click', async () => {
     const num = (n) => Number(n || 0).toLocaleString('fr-FR');
@@ -2253,7 +2253,19 @@
       $('#my-total').hidden = $('#my-avg').hidden = !has;
       $('#my-empty').hidden = has;
       if (has) {
-        $('#my-sum').textContent = num(d.stars);
+        // Le total monte et les étoiles se remplissent à l'ouverture
+        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const t0 = performance.now();
+        const sum = $('#my-sum');
+        sum.textContent = num(calm ? d.stars : 0);
+        const up = (t) => {
+          const k = Math.min(1, Math.max(0, (t - t0) / 700));
+          sum.textContent = num(Math.round(d.stars * (1 - (1 - k) ** 3)));
+          if (k < 1) requestAnimationFrame(up);
+        };
+        if (!calm) requestAnimationFrame(up);
+        $('#my-fill').style.width = '0%';
+        void $('#my-fill').offsetWidth;
         $('#my-fill').style.width = `${(d.avg / 5) * 100}%`;
         $('#my-avg-text').textContent = `${d.avg.toLocaleString('fr-FR')} sur 5, avec ${num(d.ratings)} notes`;
       } else {
