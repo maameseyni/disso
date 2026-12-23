@@ -61,12 +61,26 @@
     $$('.screen').forEach((el) => (el.hidden = el.dataset.screen !== name));
   }
 
-  function toast(msg) {
+  const TOAST_ICONS = {
+    ok: '<path d="M5.5 12.5l4.2 4.2 8.8-9.2"/>',
+    heart: '<path d="M12 19s-7-4.3-7-9.3A3.9 3.9 0 0 1 12 7.4a3.9 3.9 0 0 1 7 2.3c0 5-7 9.3-7 9.3z"/>',
+    info: '<path d="M12 11v5.5M12 7.5h.01"/>',
+    warn: '<path d="M12 6.5v6.5M12 16.8h.01"/>',
+  };
+  /** Petit message en bas de l'écran. kind : ok, heart, info ou warn. Il reste le temps d'être lu. */
+  function toast(msg, kind = 'warn', ms = Math.min(7000, Math.max(2800, 1400 + msg.length * 45))) {
     const t = $('#toast');
-    t.textContent = msg;
+    const icon = document.createElement('span');
+    icon.className = 'toast-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${TOAST_ICONS[kind]}</svg>`;
+    const text = document.createElement('span');
+    text.textContent = msg;
+    t.dataset.kind = kind;
+    t.replaceChildren(icon, text);
     t.classList.add('show');
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => t.classList.remove('show'), 3600);
+    toast.timer = setTimeout(() => t.classList.remove('show'), ms);
   }
 
   function fmt(sec) {
@@ -162,7 +176,7 @@
       case 'reported':
         S.reported = true;
         $('#btn-report').classList.add('done');
-        toast(m.again ? 'Tu as déjà signalé cette personne.' : "Merci, c'est signalé. Tu peux terminer la discussion quand tu veux.");
+        toast(m.again ? 'Tu as déjà signalé cette personne.' : "Merci, c'est signalé. Tu peux terminer la discussion quand tu veux.", m.again ? 'info' : 'ok');
         break;
       case 'stats':
         S.stats = { listeners: m.listeners, speakers: m.speakers, online: m.online || 0, chats: m.chats || 0 };
@@ -188,7 +202,7 @@
         break;
       case 'back':
         setGone(false);
-        if (S.screen === 'chat' && S.awayUntil) toast(`${S.partner || "L'autre personne"} est de retour.`);
+        if (S.screen === 'chat' && S.awayUntil) toast(`${S.partner || "L'autre personne"} est de retour.`, 'heart');
         S.awayUntil = 0;
         renderAway();
         break;
@@ -236,7 +250,7 @@
           toast('Trop de monde en ce moment. Réessaie dans un moment.');
         } else if (m.code === 'maintenance') {
           show('home');
-          toast("Disso se met à jour. Les discussions en cours continuent ; réessaie dans quelques minutes.");
+          toast("Disso se met à jour. Les discussions en cours continuent ; réessaie dans quelques minutes.", 'info');
         } else if (m.code === 'busy') {
           toast('Le serveur est chargé. Réessaie ce vocal dans un instant.');
         } else if (m.code === 'blocked') {
@@ -1213,12 +1227,46 @@
     S.levelLoop = requestAnimationFrame(tick);
   }
 
+  /** Première fois : Disso explique pourquoi, puis le téléphone pose sa propre question. */
+  async function micReady() {
+    if (store.get('disso.mic', '') === '1') return true;
+    let state = 'prompt';
+    try { state = (await navigator.permissions.query({ name: 'microphone' })).state; } catch { /* navigateur ancien */ }
+    if (state === 'granted') return true;
+    if (state === 'denied') { micBlocked(); return false; }
+    return ask({
+      kind: 'mic',
+      title: 'Envoyer un vocal ?',
+      text: 'Le micro sert seulement à enregistrer tes vocaux. Ta voix est déguisée avant l\'envoi, sauf si tu choisis ta vraie voix.',
+      ok: 'Autoriser le micro',
+      cancel: 'Pas maintenant',
+    });
+  }
+
+  function micBlocked() {
+    ask({
+      kind: 'mic-off',
+      title: 'Le micro est bloqué',
+      text: isIos
+        ? (isStandalone()
+          ? "Ferme complètement Disso, rouvre-le, puis touche « Autoriser ». Si rien ne s'affiche, autorise le micro pour Safari dans les réglages de l'iPhone."
+          : 'Dans Safari, ouvre le menu à côté de l\'adresse, puis « Réglages du site web », et autorise le micro.')
+        : isStandalone()
+          ? 'Autorise le micro pour Disso ou ton navigateur dans les réglages de ton appareil, puis réessaie.'
+          : 'Ouvre le menu à côté de l\'adresse du site, autorise le micro, puis réessaie.',
+      ok: "J'ai compris",
+      cancel: '',
+    });
+  }
+
   async function startRecording() {
     if (!Voice.supported()) {
       toast('Les vocaux ne marchent pas sur ce navigateur.');
       return;
     }
     if (S.opening || S.stopping || Voice.isRecording()) return;
+    if (!(await micReady())) return;
+    if (S.screen !== 'chat' || S.opening || S.stopping || Voice.isRecording()) return;
     const mine = {}; // cette ouverture-ci : une ouverture annulée ne touche plus à rien
     S.opening = mine;
     renderVoiceChoice();
@@ -1230,6 +1278,7 @@
         updateRecTime(sec);
         if (sec >= MAX_VOICE) stopRecording();
       }, () => stopRecording(true));
+      store.set('disso.mic', '1');
       setMicOpening(false);
       runLevelLoop();
       send({ t: 'typing', kind: 'voice' });
@@ -1240,8 +1289,8 @@
       Voice.cancel();
       setComposerMode('text');
       const name = err && err.name;
-      toast(name === 'NotAllowedError' ? 'Autorise le micro pour envoyer un vocal.'
-        : name === 'NotFoundError' ? 'Aucun micro trouvé sur cet appareil.'
+      if (name === 'NotAllowedError') { store.set('disso.mic', ''); micBlocked(); return; }
+      toast(name === 'NotFoundError' ? 'Aucun micro trouvé sur cet appareil.'
           : "Le micro n'a pas pu s'ouvrir. Réessaie.");
     } finally {
       if (S.opening === mine) S.opening = null;
@@ -1436,6 +1485,7 @@
     $('#ask-cancel').textContent = cancel || '';
     $('#ask-cancel').hidden = !cancel;
     $('#ask-note').hidden = !note;
+    clearTimeout(closeAsk.timer); // la fenêtre précédente finit peut-être de se fermer
     askEl.dataset.kind = kind;
     askEl.hidden = false;
     askEl.classList.remove('closing');
@@ -1448,7 +1498,7 @@
     askEl.classList.add('closing');
     const done = () => { askEl.hidden = true; askEl.classList.remove('closing'); };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) done();
-    else setTimeout(done, 180);
+    else closeAsk.timer = setTimeout(done, 180);
     if (askDone) { askDone(answer); askDone = null; }
   }
   $('#ask-ok').addEventListener('click', () => { delete askEl.dataset.dismissed; closeAsk(true); });
@@ -1465,7 +1515,7 @@
     setTimeout(() => { reportEl.hidden = true; reportEl.classList.remove('closing'); }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
   }
   $('#btn-report').addEventListener('click', () => {
-    if (S.reported) { toast('Tu as déjà signalé cette personne.'); return; }
+    if (S.reported) { toast('Tu as déjà signalé cette personne.', 'info'); return; }
     reportEl.hidden = false;
     reportEl.querySelector('.report-opt').focus();
   });
@@ -1631,12 +1681,12 @@
       await postJson('/api/passkey/register/verify', { token: S.token, challengeId: opt.challengeId, credential: credJson(cred) });
       store.set('disso.passkey', '1');
       renderProtect();
-      toast('Ton compte est protégé par ce téléphone.');
+      toast('Ton compte est protégé par ce téléphone.', 'ok');
     } catch (err) {
       if (err && err.name === 'InvalidStateError') {
         store.set('disso.passkey', '1');
         renderProtect();
-        toast('Ce téléphone protège déjà ton compte.');
+        toast('Ce téléphone protège déjà ton compte.', 'info');
       } else if (pkCancelled(err)) {
         toast("Protection annulée. Ton téléphone doit avoir un code de verrouillage et le trousseau activé.");
       } else toast(netError(err));
@@ -1665,7 +1715,7 @@
       saveAccount(data);
       store.set('disso.passkey', '1');
       goHome();
-      toast('Content de te revoir.');
+      toast('Content de te revoir.', 'heart');
     } catch (err) {
       if (pkCancelled(err)) $('#recover-msg').textContent = "Connexion annulée, ou aucune clé Disso sur ce téléphone.";
       else $('#recover-msg').textContent = netError(err);
@@ -1714,6 +1764,8 @@
     try {
       saveAccount(await postJson('/api/account/create', {}));
       showMyCode(true);
+      // La navigation privée efface tout à la fermeture : seul le code permet de revenir
+      setTimeout(() => { if (S.screen === 'code') toast("Note ton code : en navigation privée, ton compte s'efface de ce téléphone quand tu fermes.", 'info', 4500); }, 700);
     } catch (err) {
       toast(netError(err));
     } finally {
@@ -1750,7 +1802,7 @@
       saveAccount(await postJson('/api/account/recover', { code }));
       $('#recover-code').value = '';
       goHome();
-      toast('Content de te revoir.');
+      toast('Content de te revoir.', 'heart');
     } catch (err) {
       $('#recover-row').classList.add('bad');
       $('#recover-msg').textContent = netError(err);
@@ -1809,7 +1861,7 @@
     if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
-      toast('Code copié.');
+      toast('Code copié.', 'ok');
     } catch {
       toast('Copie impossible : note-le à la main.');
     }
@@ -1827,7 +1879,7 @@
       const data = await postJson('/api/account/rotate', { token: S.token });
       store.set('disso.code', data.code);
       showMyCode(!had);
-      toast(had ? 'Nouveau code créé. L\'ancien ne marche plus.' : 'Ton code est créé.');
+      toast(had ? 'Nouveau code créé. L\'ancien ne marche plus.' : 'Ton code est créé.', 'ok');
     } catch (err) {
       toast(netError(err));
     }
@@ -1936,7 +1988,7 @@
     if (ws) ws.close();
     S.leaving = false;
     show('phone');
-    toast('Compte supprimé.');
+    toast('Compte supprimé.', 'ok');
   });
 
   /* ---------- Bon à savoir : une info toutes les 2 secondes ---------- */
@@ -2098,7 +2150,7 @@
       await postJson('/api/listener/trained', { token: S.token });
       S.trained = true;
       closeSheetEl($('#train-sheet'));
-      toast('Merci. Tu fais maintenant partie des écouteurs Disso.');
+      toast('Merci. Tu fais maintenant partie des écouteurs Disso.', 'heart');
       await new Promise((r) => setTimeout(r, 250));
       if (pushReady() && !notifPrefs().waiting) {
         const yes = await ask({
@@ -2215,7 +2267,7 @@
   $('#btn-nudge-on').addEventListener('click', async () => {
     if (notifBlocker() === 'install') { installApp(); return; }
     const ok = await setNotif({ messages: true });
-    if (ok) toast('Tu seras prévenu·e si on t\'écrit pendant que Disso est fermé.');
+    if (ok) toast('Tu seras prévenu·e si on t\'écrit pendant que Disso est fermé.', 'ok');
     else store.set('disso.nudgeOff', '1');
     renderNotif();
   });

@@ -166,7 +166,7 @@ body.admin {
 :root:not([data-theme="light"]) .pill-state.banned { color: #2a0d08; }
 .table td:last-child { text-align: right; }
 
-.admin .toast { bottom: 28px; }
+.admin .toast { bottom: 28px; padding: 12px 18px; }
 
 /* ---------- Tableau de bord enrichi ---------- */
 .kpi small { color: var(--muted); font-size: 12.5px; line-height: 1.35; opacity: .85; }
