@@ -275,7 +275,7 @@ h2 { font-size: 26px; }
 .ask-wrap[data-kind="age"] .ask-trash { display: none; }
 .ask-wrap[data-kind="age"] .btn.ask-ok, :root[data-theme="light"] .ask-wrap[data-kind="age"] .btn.ask-ok { background: var(--accent); color: var(--accent-ink); }
 .ask-note { margin: 16px 0 0 !important; font-size: 12.5px !important; color: var(--muted); }
-.ask-note .fine-link { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.ask-note .fine-link { color: var(--text); font-weight: 600; text-decoration: none; }
 .ask h2 { font-size: 24px; margin: 0 0 10px; }
 .ask p { margin: 0 0 24px; color: var(--muted); font-size: 15.5px; line-height: 1.55; max-width: 30ch; }
 .ask-actions { width: 100%; display: grid; gap: 10px; }
@@ -1449,3 +1449,6 @@ h2 { font-size: 26px; }
 .react-bar button:active { transform: scale(.9); }
 .msg.picked { box-shadow: 0 0 0 2px var(--focus); }
 @media (max-width: 339px) { .react-bar button { width: 40px; } }
+
+/* Les conditions tiennent sur deux lignes, même sur un petit téléphone */
+.ask p.ask-note { max-width: none; white-space: nowrap; }
