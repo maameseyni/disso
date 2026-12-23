@@ -1530,6 +1530,9 @@ function createRoom(speaker, listener) {
   send(listener, { t: 'matched', role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo });
 }
 
+// Réactions possibles, les mêmes que dans l'app : rien d'autre ne passe.
+const REACTIONS = new Set(['❤️', '🤗', '🙏', '💪', '😢', '😂']);
+
 /** Réponse à un message : son identifiant, seulement s'il existe dans cette discussion. */
 function replyRef(room, re) {
   return typeof re === 'string' && re.length <= 64 && room.log.some((e) => e.id === re) ? { re } : {};
@@ -1596,8 +1599,10 @@ function sendResume(ws, room) {
     idleMs: Date.now() - room.lastActivity,
     log: room.log.map((e) => {
       const mine = e.from === role;
-      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text, re: e.re };
-      return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, re: e.re, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
+      const other = role === 'speak' ? 'listen' : 'speak';
+      const r = e.reacts ? { mine: e.reacts[role] || null, theirs: e.reacts[other] || null } : undefined;
+      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text, re: e.re, r };
+      return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, re: e.re, r, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
     }),
   });
   send(partner, { t: 'back' });
@@ -1791,6 +1796,19 @@ async function onMessage(ws, raw, isBinary) {
       send(partnerOf(ws), { t: 'voice', id, mime, data, dur, ...ref });
       send(ws, { t: 'voiceSent', id, dur, ...ref });
       notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'voice');
+      break;
+    }
+    case 'react': {
+      if (c.state !== 'chat' || typeof m.id !== 'string' || m.id.length > 64) return;
+      const emoji = m.e === null ? null : String(m.e);
+      if (emoji !== null && !REACTIONS.has(emoji)) return;
+      const entry = c.room.log.find((e) => e.id === m.id);
+      if (!entry) return;
+      if (!allow(ws)) return send(ws, { t: 'slow' });
+      entry.reacts = { ...entry.reacts, [c.role]: emoji };
+      c.room.lastActivity = Date.now();
+      send(ws, { t: 'react', id: m.id, mine: true, e: emoji });
+      send(partnerOf(ws), { t: 'react', id: m.id, mine: false, e: emoji });
       break;
     }
     case 'listened':

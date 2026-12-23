@@ -44,6 +44,7 @@
     sentPeaks: [],
     quotes: new Map(), // messages de la discussion auxquels on peut répondre
     replyTo: null,
+    reactFor: null,
     levels: [],
     levelLoop: null,
   };
@@ -188,6 +189,10 @@
         break;
       case 'voiceSent':
         addOutgoingVoice(m);
+        touch();
+        break;
+      case 'react':
+        setReact(m.id, m.mine, m.e);
         touch();
         break;
       case 'listened':
@@ -407,7 +412,7 @@
   const quoteWho = (q) => (q.mine ? 'Toi' : S.partner || "L'autre personne");
 
   function makeReplyable(el, mine, m, label) {
-    S.quotes.set(m.id, { mine, label, el });
+    S.quotes.set(m.id, { mine, label, el, reacts: { mine: null, theirs: null } });
 
     if (m.re) {
       const q = S.quotes.get(m.re);
@@ -440,8 +445,144 @@
       startReply(m.id);
     });
     addSwipe(el, () => startReply(m.id));
+
+    const smile = document.createElement('button');
+    smile.type = 'button';
+    smile.className = 'reply-btn react-btn';
+    smile.setAttribute('aria-label', 'Réagir à ce message');
+    smile.innerHTML = SMILE_ICON;
+    smile.addEventListener('click', () => openReacts(m.id, true));
+    el.append(smile);
+    addLongPress(el, () => openReacts(m.id, false));
+    if (m.r) {
+      Object.assign(S.quotes.get(m.id).reacts, m.r);
+      renderReacts(m.id);
+    }
     // L'entrée de la bulle ne se joue qu'une fois, pas après chaque glissement
     setTimeout(() => el.classList.add('still'), 300);
+  }
+
+  /* ----- Réagir à un message ----- */
+
+  const REACTIONS = [['❤️', 'Cœur'], ['🤗', 'Câlin'], ['🙏', 'Merci'], ['💪', 'Courage'], ['😢', 'Triste'], ['😂', 'Rire']];
+  const SMILE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>';
+
+  /** Au doigt : appui long sur la bulle. Un vocal ou une citation touchés ainsi ne se lancent pas. */
+  function addLongPress(el, onHold) {
+    let timer = null;
+    let held = false;
+    let x0 = 0;
+    let y0 = 0;
+    const drop = () => { clearTimeout(timer); timer = null; };
+    el.addEventListener('touchstart', (e) => {
+      drop();
+      held = false;
+      if (e.touches.length > 1 || e.target.closest('.react-chip')) return;
+      x0 = e.touches[0].clientX;
+      y0 = e.touches[0].clientY;
+      timer = setTimeout(() => {
+        held = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+        onHold();
+      }, 420);
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      const t = e.touches[0];
+      if (Math.abs(t.clientX - x0) > 9 || Math.abs(t.clientY - y0) > 9) drop();
+    }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      drop();
+      if (held && e.cancelable) e.preventDefault(); // pas de clic derrière l'appui long
+      held = false;
+    });
+    el.addEventListener('touchcancel', drop);
+    el.addEventListener('contextmenu', (e) => {
+      if (matchMedia('(pointer: coarse)').matches) e.preventDefault();
+    });
+  }
+
+  function openReacts(id, focus) {
+    const q = S.quotes.get(id);
+    if (!q || S.screen !== 'chat') return;
+    closeReacts();
+    const pop = $('#react-pop');
+    const bar = $('#react-bar');
+    bar.replaceChildren(...REACTIONS.map(([emoji, name]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = emoji;
+      b.setAttribute('aria-label', name);
+      b.setAttribute('aria-pressed', String(q.reacts.mine === emoji));
+      b.addEventListener('click', () => {
+        sendReact(id, emoji);
+        closeReacts();
+      });
+      return b;
+    }));
+    S.reactFor = id;
+    q.el.classList.add('picked');
+    pop.hidden = false;
+    // Au-dessus de la bulle ; en dessous s'il n'y a pas la place
+    const box = pop.getBoundingClientRect();
+    const r = q.el.getBoundingClientRect();
+    const top = Math.max(r.top, $('#messages').getBoundingClientRect().top);
+    const h = bar.offsetHeight;
+    const w = bar.offsetWidth;
+    let y = top - box.top - h - 8;
+    if (y < 8) y = Math.min(r.bottom - box.top + 8, box.height - h - 8);
+    const x = q.mine ? r.right - box.left - w : r.left - box.left;
+    bar.style.top = `${y}px`;
+    bar.style.left = `${Math.min(Math.max(8, x), box.width - w - 8)}px`;
+    if (focus) (bar.querySelector('[aria-pressed="true"]') || bar.firstElementChild).focus();
+  }
+
+  function closeReacts() {
+    const q = S.quotes.get(S.reactFor);
+    if (q) q.el.classList.remove('picked');
+    S.reactFor = null;
+    $('#react-pop').hidden = true;
+  }
+  $('#react-pop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeReacts(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.reactFor) closeReacts(); });
+  window.addEventListener('resize', () => { if (S.reactFor) closeReacts(); });
+
+  /** Toucher la même réaction une deuxième fois la retire. */
+  function sendReact(id, emoji) {
+    const q = S.quotes.get(id);
+    if (q) send({ t: 'react', id, e: q.reacts.mine === emoji ? null : emoji });
+  }
+
+  function setReact(id, mine, emoji) {
+    const q = S.quotes.get(id);
+    if (!q) return;
+    q.reacts[mine ? 'mine' : 'theirs'] = emoji || null;
+    renderReacts(id);
+  }
+
+  function renderReacts(id) {
+    const q = S.quotes.get(id);
+    const { mine, theirs } = q.reacts;
+    const box = $('#messages');
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    let chip = q.el.querySelector('.react-chip');
+    if (!mine && !theirs) {
+      if (chip) chip.remove();
+      q.el.classList.remove('has-react');
+      return;
+    }
+    if (!chip) {
+      chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'react-chip';
+      chip.addEventListener('click', () => sendReact(id, q.reacts.mine || q.reacts.theirs));
+      q.el.append(chip);
+    }
+    const name = (e) => (REACTIONS.find((r) => r[0] === e) || [])[1] || e;
+    chip.textContent = mine && mine === theirs ? `${mine} 2` : [theirs, mine].filter(Boolean).join(' ');
+    chip.classList.toggle('is-mine', Boolean(mine));
+    chip.setAttribute('aria-label', [theirs && `${S.partner || "L'autre personne"} : ${name(theirs)}`, mine && `Toi : ${name(mine)}. Toucher pour retirer`].filter(Boolean).join('. '));
+    q.el.classList.add('has-react');
+    if (atEnd) box.scrollTop = box.scrollHeight;
   }
 
   /** Au doigt : glisser la bulle vers la droite pour répondre. */
@@ -551,11 +692,11 @@
     setChatHead(m);
     addIntro(m);
     for (const e of m.log || []) {
-      if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text, re: e.re });
+      if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text, re: e.re, r: e.r });
       else if (e.mine) {
-        addOutgoingVoice({ id: e.id, dur: e.dur, re: e.re });
+        addOutgoingVoice({ id: e.id, dur: e.dur, re: e.re, r: e.r });
         if (e.listened) markListened(e.id);
-      } else if (!e.listened && e.data) addIncomingVoice({ id: e.id, mime: e.mime, data: e.data, dur: e.dur, re: e.re });
+      } else if (!e.listened && e.data) addIncomingVoice({ id: e.id, mime: e.mime, data: e.data, dur: e.dur, re: e.re, r: e.r });
       else addGoneVoice(e);
     }
     show('chat');
@@ -1223,6 +1364,7 @@
     }
     for (const id of [...S.voices.keys()]) consumeVoice(id);
     S.outgoing.clear();
+    closeReacts();
     S.quotes.clear();
     cancelReply();
     $('#messages').replaceChildren();
