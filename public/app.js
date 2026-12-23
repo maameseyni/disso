@@ -534,7 +534,9 @@
     closeReacts();
     const pop = $('#react-pop');
     const bar = $('#react-bar');
-    bar.replaceChildren(...REACTIONS.map(([emoji, name]) => {
+    const sel = window.getSelection();
+    if (sel) sel.removeAllRanges();
+    $('#react-row').replaceChildren(...REACTIONS.map(([emoji, name]) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = emoji;
@@ -560,7 +562,7 @@
     const x = q.mine ? r.right - box.left - w : r.left - box.left;
     bar.style.top = `${y}px`;
     bar.style.left = `${Math.min(Math.max(8, x), box.width - w - 8)}px`;
-    if (focus) (bar.querySelector('[aria-pressed="true"]') || bar.firstElementChild).focus();
+    if (focus) (bar.querySelector('[aria-pressed="true"]') || bar.querySelector('button')).focus();
   }
 
   function closeReacts() {

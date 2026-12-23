@@ -1421,8 +1421,9 @@ h2 { font-size: 26px; }
 .msg.mine .react-btn { right: calc(100% + 38px); }
 .reply-btn::before { inset: -4px -4px; }
 .msg.swiping .react-btn { display: none; }
-/* Au doigt, l'appui long ouvre les réactions : pas de sélection de texte ni de menu du téléphone */
-@media (pointer: coarse) { .msg { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+/* L'appui long et le double-clic servent à réagir et à répondre : le texte de la discussion ne se sélectionne pas */
+[data-screen="chat"], [data-screen="chat"] * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+[data-screen="chat"] :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 
 /* La réaction, accrochée au bas de la bulle */
 .msg.has-react { margin-bottom: 15px; }
@@ -1442,20 +1443,21 @@ h2 { font-size: 26px; }
 .react-pop { position: absolute; inset: 0; z-index: 20; }
 .react-pop[hidden] { display: none; }
 .react-bar {
-  position: absolute; display: flex; gap: 2px; padding: 5px; border-radius: 999px;
+  position: absolute; padding: 5px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(6, 8, 20, .32);
   animation: react-in .2s cubic-bezier(.2, .9, .3, 1.2);
 }
-.react-bar button {
+.react-row button {
   width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
   font: 25px/44px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; color: var(--text);
   transition: transform .15s, background .15s;
 }
-.react-bar button[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--accent); }
-@media (hover: hover) and (pointer: fine) { .react-bar button:hover { transform: scale(1.18); } }
-.react-bar button:active { transform: scale(.9); }
+.react-row button[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--accent); }
+@media (hover: hover) and (pointer: fine) { .react-row button:hover { transform: scale(1.18); } }
+.react-row button:active { transform: scale(.9); }
+.react-row { display: flex; gap: 2px; }
 .msg.picked { box-shadow: 0 0 0 2px var(--focus); }
-@media (max-width: 339px) { .react-bar button { width: 40px; } }
+@media (max-width: 339px) { .react-row button { width: 40px; } }
 
 /* Les conditions tiennent sur deux lignes, même sur un petit téléphone */
 .ask p.ask-note { max-width: none; white-space: nowrap; }
@@ -1479,3 +1481,13 @@ h2 { font-size: 26px; }
 
 /* Vocal écouté : deux coches bien parallèles */
 .vstate .ok svg.seen-ico { width: 16px; height: 11px; flex: none; }
+
+/* Au doigt : répondre et réagir restent visibles à côté de chaque message */
+@media (hover: none), (pointer: coarse) {
+  .msg { max-width: min(80%, calc(100% - 70px)); }
+  .msg:not(.swiping) .reply-btn { opacity: .75; pointer-events: auto; background: none; }
+  .msg:not(.swiping) .reply-btn:active { opacity: 1; color: var(--accent-line); }
+  .reply-btn::before { inset: -7px -2px; }
+  .react-btn { left: calc(100% + 37px); }
+  .msg.mine .react-btn { right: calc(100% + 37px); }
+}
