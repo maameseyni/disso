@@ -1546,9 +1546,11 @@ h2 { font-size: 26px; }
 .my-avg { display: grid; justify-items: center; gap: 9px; padding-top: 14px; font-size: 14.5px; color: var(--muted); }
 .my-five { position: relative; display: inline-block; font-size: 19px; line-height: 1; letter-spacing: 4px; margin-right: -4px; color: color-mix(in srgb, var(--accent) 24%, transparent); }
 .my-five i { position: absolute; inset: 0 auto 0 0; overflow: hidden; white-space: nowrap; font-style: normal; color: var(--accent); transition: width .7s cubic-bezier(.2, .7, .2, 1); }
-.my-empty { padding: 4px 6px 0; font-size: 15px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
+.my-stars .my-soon { font-size: 32px; line-height: 1; letter-spacing: 7px; margin-right: -7px; color: transparent; -webkit-text-stroke: 1.3px var(--accent); }
+.my-stars .my-soon[hidden] { display: none; }
+.my-empty { white-space: pre-line; padding: 14px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
 /* Quatre chiffres en grille, séparés par une simple croix */
-.my-list { display: grid; grid-template-columns: 1fr 1fr; margin: 0; border-top: 1px solid var(--line); }
+.my-list { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 14px; border-top: 1px solid var(--line); }
 .my-list > div { padding: 18px 6px 17px; text-align: center; }
 .my-list > div:nth-child(odd) { border-right: 1px solid var(--line); }
 .my-list > div:nth-child(n+3) { border-top: 1px solid var(--line); }
@@ -1560,6 +1562,8 @@ h2 { font-size: 26px; }
   .my-total > span:not(.sr-only) { font-size: 24px; }
   .my-avg { gap: 6px; padding-top: 9px; }
   .my-five { font-size: 17px; }
+  .my-stars .my-soon { font-size: 26px; }
+  .my-list { margin-bottom: 6px; }
   .my-list > div { padding: 11px 4px 10px; }
   .my-list dd { margin-bottom: 2px; font-size: 20px; }
   .my-list dt { font-size: 12px; }

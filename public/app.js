@@ -2244,14 +2244,14 @@
   $('#btn-stars').addEventListener('click', async () => {
     const num = (n) => Number(n || 0).toLocaleString('fr-FR');
     $('#my-total').hidden = $('#my-avg').hidden = $('#my-list').hidden = true;
-    $('#my-empty').hidden = false;
+    $('#my-empty').hidden = $('#my-soon').hidden = false;
     $('#my-empty').textContent = 'Un instant…';
     openSheet($('#stars-sheet'));
     try {
       const d = await postJson('/api/account/stats', { token: S.token });
       const has = d.stars !== null;
       $('#my-total').hidden = $('#my-avg').hidden = !has;
-      $('#my-empty').hidden = has;
+      $('#my-empty').hidden = $('#my-soon').hidden = has;
       if (has) {
         // Le total monte et les étoiles se remplissent à l'ouverture
         const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2271,8 +2271,10 @@
       } else {
         const left = d.from - d.ratings;
         $('#my-empty').textContent = d.ratings
-          ? `Encore ${left} note${left > 1 ? 's' : ''} et tes étoiles s'affichent ici. On attend un peu pour que personne ne devine qui t'a noté.`
-          : "Écoute quelqu'un, et tes étoiles s'afficheront ici à partir de 3 notes.";
+          ? `Encore ${left} note${left > 1 ? 's' : ''} et tes étoiles s'affichent.`
+          : d.listened
+            ? `Tu as écouté ${num(d.listened)} personne${d.listened > 1 ? 's' : ''}.\nTes étoiles s'affichent à partir de ${d.from} notes.`
+            : 'Écoute quelqu\'un pour gagner tes premières étoiles.';
       }
       $('#my-listened').textContent = num(d.listened);
       $('#my-thanks').textContent = num(d.thanks);
