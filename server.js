@@ -335,8 +335,10 @@ function limiter(max, windowMs) {
     return h.n <= max;
   };
 }
-const createLimit = limiter(Number(process.env.CREATE_LIMIT) || 6, 60 * 60 * 1000);
-const recoverLimit = limiter(10, 10 * 60 * 1000);
+// Par adresse IP, mais larges : chez les opérateurs mobiles, des centaines de téléphones partagent la même.
+// Elles n'arrêtent que les robots.
+const createLimit = limiter(Number(process.env.CREATE_LIMIT) || 300, 60 * 60 * 1000);
+const recoverLimit = limiter(60, 10 * 60 * 1000);
 const adminLimit = limiter(8, 10 * 60 * 1000);
 
 function ipOf(req) {
@@ -383,7 +385,7 @@ async function apiAccountRecover(req, res) {
 const passkey = require('./lib/passkey');
 const pkChallenges = new Map(); // id → { challenge, kind, userId, exp }
 const PK_TTL = 5 * 60 * 1000;
-const pkLimit = limiter(20, 10 * 60 * 1000);
+const pkLimit = limiter(600, 10 * 60 * 1000); // demandé dès l'affichage de l'écran d'entrée
 
 /** Site et origine attendus : ceux de la page qui appelle, déjà contrôlés par originOk. */
 function pkSite(req) {
@@ -1528,6 +1530,11 @@ function createRoom(speaker, listener) {
   send(listener, { t: 'matched', role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo });
 }
 
+/** Réponse à un message : son identifiant, seulement s'il existe dans cette discussion. */
+function replyRef(room, re) {
+  return typeof re === 'string' && re.length <= 64 && room.log.some((e) => e.id === re) ? { re } : {};
+}
+
 function remember(room, entry) {
   room.log.push(entry);
   if (room.log.length > MAX_LOG) {
@@ -1589,8 +1596,8 @@ function sendResume(ws, room) {
     idleMs: Date.now() - room.lastActivity,
     log: room.log.map((e) => {
       const mine = e.from === role;
-      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text };
-      return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
+      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text, re: e.re };
+      return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, re: e.re, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
     }),
   });
   send(partner, { t: 'back' });
@@ -1756,9 +1763,10 @@ async function onMessage(ws, raw, isBinary) {
       count('messages');
       const id = crypto.randomUUID();
       c.recentTexts.push({ at: now, text });
-      remember(room, { id, from: c.role, k: 't', text });
-      send(ws, { t: 'msg', id, mine: true, text });
-      send(partnerOf(ws), { t: 'msg', id, mine: false, text });
+      const ref = replyRef(room, m.re);
+      remember(room, { id, from: c.role, k: 't', text, ...ref });
+      send(ws, { t: 'msg', id, mine: true, text, ...ref });
+      send(partnerOf(ws), { t: 'msg', id, mine: false, text, ...ref });
       notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'text');
       break;
     }
@@ -1778,9 +1786,10 @@ async function onMessage(ws, raw, isBinary) {
       room.voices += 1;
       count('voices');
       const id = crypto.randomUUID();
-      remember(room, { id, from: c.role, k: 'v', mime, data, dur, listened: false });
-      send(partnerOf(ws), { t: 'voice', id, mime, data, dur });
-      send(ws, { t: 'voiceSent', id, dur });
+      const ref = replyRef(room, m.re);
+      remember(room, { id, from: c.role, k: 'v', mime, data, dur, listened: false, ...ref });
+      send(partnerOf(ws), { t: 'voice', id, mime, data, dur, ...ref });
+      send(ws, { t: 'voiceSent', id, dur, ...ref });
       notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'voice');
       break;
     }

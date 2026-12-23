@@ -42,6 +42,8 @@
     recTypingTimer: null,
     typingHide: null,
     sentPeaks: [],
+    quotes: new Map(), // messages de la discussion auxquels on peut répondre
+    replyTo: null,
     levels: [],
     levelLoop: null,
   };
@@ -385,8 +387,9 @@
   }
 
   /** Ajoute une bulle et la colle à la précédente si c'est la même personne. */
-  function appendBubble(el, mine) {
+  function appendBubble(el, mine, m, label) {
     const box = $('#messages');
+    if (m && m.id) makeReplyable(el, mine, m, label);
     const prev = box.lastElementChild;
     if (prev && prev.classList.contains('msg') && prev.classList.contains(mine ? 'mine' : 'theirs')) {
       el.classList.add('cont');
@@ -394,6 +397,126 @@
     box.append(el);
     if (!mine) hideTyping();
     scrollDown();
+  }
+
+  /* ----- Répondre à un message ----- */
+
+  const REPLY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6 4 11.5 9.5 17"/><path d="M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5"/></svg>';
+  const SWIPE_AT = 52; // distance à glisser pour répondre
+
+  const quoteWho = (q) => (q.mine ? 'Toi' : S.partner || "L'autre personne");
+
+  function makeReplyable(el, mine, m, label) {
+    S.quotes.set(m.id, { mine, label, el });
+
+    if (m.re) {
+      const q = S.quotes.get(m.re);
+      const quote = document.createElement('button');
+      quote.type = 'button';
+      quote.className = 'quote';
+      const who = document.createElement('b');
+      who.textContent = q ? quoteWho(q) : 'Réponse';
+      const what = document.createElement('span');
+      what.textContent = q ? q.label : 'Message plus ancien';
+      quote.append(who, what);
+      if (q) quote.addEventListener('click', () => showQuoted(q.el));
+      else quote.disabled = true;
+      el.prepend(quote);
+      el.classList.add('has-quote');
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'reply-btn';
+    btn.setAttribute('aria-label', 'Répondre à ce message');
+    btn.innerHTML = REPLY_ICON;
+    btn.addEventListener('click', () => startReply(m.id));
+    el.append(btn);
+
+    el.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button')) return;
+      const sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+      startReply(m.id);
+    });
+    addSwipe(el, () => startReply(m.id));
+    // L'entrée de la bulle ne se joue qu'une fois, pas après chaque glissement
+    setTimeout(() => el.classList.add('still'), 300);
+  }
+
+  /** Au doigt : glisser la bulle vers la droite pour répondre. */
+  function addSwipe(el, onReply) {
+    let x0 = 0;
+    let y0 = 0;
+    let dx = 0;
+    let mode = null; // null : pas encore décidé, 'swipe' ou 'scroll'
+    const reset = () => {
+      mode = 'scroll';
+      dx = 0;
+      el.classList.remove('swiping', 'ready');
+      el.style.transform = '';
+    };
+    el.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      // Le bord gauche reste au geste « retour » du téléphone
+      mode = e.touches.length > 1 || t.clientX < 22 ? 'scroll' : null;
+      x0 = t.clientX;
+      y0 = t.clientY;
+      dx = 0;
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      if (mode === 'scroll') return;
+      const t = e.touches[0];
+      const mx = t.clientX - x0;
+      if (!mode) {
+        if (Math.abs(mx) < 10 && Math.abs(t.clientY - y0) < 10) return;
+        mode = mx > 0 && mx > Math.abs(t.clientY - y0) * 1.4 ? 'swipe' : 'scroll';
+        if (mode === 'scroll') return;
+        el.classList.add('swiping');
+      }
+      dx = Math.min(72, Math.max(0, mx - 10));
+      el.style.transform = `translateX(${dx}px)`;
+      const ready = dx >= SWIPE_AT;
+      if (ready && !el.classList.contains('ready') && navigator.vibrate) navigator.vibrate(12);
+      el.classList.toggle('ready', ready);
+    }, { passive: true });
+    el.addEventListener('touchend', () => {
+      const go = mode === 'swipe' && dx >= SWIPE_AT;
+      reset();
+      if (go) onReply();
+    });
+    el.addEventListener('touchcancel', reset);
+  }
+
+  function startReply(id) {
+    const q = S.quotes.get(id);
+    if (!q || S.screen !== 'chat') return;
+    S.replyTo = id;
+    $('#reply-who').textContent = q.mine ? 'Tu réponds à ton message' : `Tu réponds à ${quoteWho(q)}`;
+    $('#reply-what').textContent = q.label;
+    const box = $('#messages');
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    $('#reply-bar').hidden = false;
+    if (atEnd) box.scrollTop = box.scrollHeight; // la barre ne cache pas le dernier message
+    if (!$('#composer').hidden) input.focus();
+  }
+
+  function cancelReply() {
+    S.replyTo = null;
+    $('#reply-bar').hidden = true;
+    $('#reply-who').textContent = '';
+    $('#reply-what').textContent = '';
+  }
+
+  /** Retrouver le message d'origine : on y défile et il s'éclaire un instant. */
+  function showQuoted(el) {
+    if (!el.isConnected) return;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    el.classList.remove('found');
+    void el.offsetWidth;
+    el.classList.add('found');
+    setTimeout(() => el.classList.remove('found'), 1600);
   }
 
   function addIntro(m) {
@@ -424,18 +547,19 @@
   function resumeChat(m) {
     matchTimers.forEach(clearTimeout);
     $('#match').hidden = true;
-    wipeChat();
+    wipeChat(S.screen === 'chat');
     setChatHead(m);
     addIntro(m);
     for (const e of m.log || []) {
-      if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text });
+      if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text, re: e.re });
       else if (e.mine) {
-        addOutgoingVoice({ id: e.id, dur: e.dur });
+        addOutgoingVoice({ id: e.id, dur: e.dur, re: e.re });
         if (e.listened) markListened(e.id);
-      } else if (!e.listened && e.data) addIncomingVoice({ id: e.id, mime: e.mime, data: e.data, dur: e.dur });
+      } else if (!e.listened && e.data) addIncomingVoice({ id: e.id, mime: e.mime, data: e.data, dur: e.dur, re: e.re });
       else addGoneVoice(e);
     }
     show('chat');
+    scrollDown();
     S.lastActivity = Date.now() - (m.idleMs || 0);
   }
 
@@ -448,7 +572,7 @@
       '<div class="vbody"><div class="wave" aria-hidden="true"></div>' +
       `<div class="vfoot"><span class="vstate">Écouté, puis effacé</span><span>${fmt(e.dur)}</span></div></div>`;
     buildWave(el.querySelector('.wave'), null);
-    appendBubble(el, false);
+    appendBubble(el, false, e, `Vocal · ${fmt(e.dur)}`);
   }
 
   function setChatHead(m) {
@@ -538,7 +662,7 @@
       if (last < m.text.length) p.append(m.text.slice(last));
     }
     el.append(p);
-    appendBubble(el, m.mine);
+    appendBubble(el, m.mine, m, m.text.trim().replace(/\s+/g, ' ').slice(0, 160));
   }
 
   /* ----- Ondes ----- */
@@ -618,7 +742,7 @@
     buildWave(wave, null);
     peaksFromBlob(blob).then((peaks) => peaks && setPeaks(wave, peaks));
     el.querySelector('.vplay').addEventListener('click', () => playOnce(m.id, el, m.dur));
-    appendBubble(el, false);
+    appendBubble(el, false, m, `Vocal · ${fmt(m.dur)}`);
   }
 
   function playOnce(id, el, dur) {
@@ -687,7 +811,7 @@
       `<div class="vfoot"><span class="vstate">Pas encore écouté</span><span>${fmt(m.dur)}</span></div></div>`;
     buildWave(el.querySelector('.wave'), S.sentPeaks.shift() || null);
     S.outgoing.set(m.id, el);
-    appendBubble(el, true);
+    appendBubble(el, true, m, `Vocal · ${fmt(m.dur)}`);
   }
 
   function markListened(id) {
@@ -745,7 +869,8 @@
       toast(`${Filter.reasons[check.reason]} C'est pour protéger ton anonymat.`);
       return;
     }
-    if (send({ t: 'msg', text })) {
+    if (send({ t: 'msg', text, re: S.replyTo || undefined })) {
+      cancelReply();
       closeEmojis(false);
       input.value = '';
       autosize();
@@ -762,7 +887,15 @@
       send({ t: 'typing', kind: 'text' });
     }
   });
+  $('#reply-cancel').addEventListener('click', () => {
+    cancelReply();
+    if (!$('#composer').hidden) input.focus();
+  });
   input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && S.replyTo && $('#emoji-panel').hidden) {
+      cancelReply();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) {
       e.preventDefault();
       sendText();
@@ -931,44 +1064,73 @@
       toast('Les vocaux ne marchent pas sur ce navigateur.');
       return;
     }
+    if (S.opening || S.stopping || Voice.isRecording()) return;
+    const mine = {}; // cette ouverture-ci : une ouverture annulée ne touche plus à rien
+    S.opening = mine;
     renderVoiceChoice();
     updateRecTime(0);
+    setMicOpening(true);
     setComposerMode('recording');
     try {
       await Voice.start(VOICES[S.voiceKey], (sec) => {
         updateRecTime(sec);
         if (sec >= MAX_VOICE) stopRecording();
-      });
+      }, () => stopRecording(true));
+      setMicOpening(false);
       runLevelLoop();
       send({ t: 'typing', kind: 'voice' });
       S.recTypingTimer = setInterval(() => send({ t: 'typing', kind: 'voice' }), 3000);
     } catch (err) {
+      if (S.opening !== mine) return; // annulé par la personne
+      setMicOpening(false);
       Voice.cancel();
       setComposerMode('text');
-      toast(err && err.name === 'NotAllowedError'
-        ? 'Autorise le micro pour envoyer un vocal.'
-        : "Impossible d'utiliser le micro.");
+      const name = err && err.name;
+      toast(name === 'NotAllowedError' ? 'Autorise le micro pour envoyer un vocal.'
+        : name === 'NotFoundError' ? 'Aucun micro trouvé sur cet appareil.'
+          : "Le micro n'a pas pu s'ouvrir. Réessaie.");
+    } finally {
+      if (S.opening === mine) S.opening = null;
     }
   }
 
-  async function stopRecording() {
+  /** Le temps que le micro s'ouvre : on le dit, pour ne pas perdre les premiers mots. */
+  function setMicOpening(on) {
+    $('#recorder').classList.toggle('opening', on);
+    $('#btn-rec-stop').disabled = on;
+    if (on) {
+      $('#rec-time').textContent = '…';
+      buildWave($('#rec-wave'), null);
+    } else updateRecTime(0);
+  }
+
+  async function stopRecording(lost) {
     if (!Voice.isRecording() || S.stopping) return;
     S.stopping = true;
     const levels = S.levels || [];
     try {
       const r = await Voice.stop();
-      if (r.dur < 0.8 || r.blob.size < 800) {
-        toast('Vocal trop court : maintiens au moins une seconde.');
+      if (r.silent) {
+        toast("Le micro n'a rien capté. Réessaie.");
         setComposerMode('text');
         return;
       }
+      if (r.dur < 0.6) {
+        toast(lost === true ? 'Le micro a été coupé. Réessaie.' : 'Vocal trop court : parle au moins une seconde.');
+        setComposerMode('text');
+        return;
+      }
+      if (lost === true) toast("Le micro a été coupé. Voici ce qui a été enregistré.");
       S.pending = { blob: r.blob, mime: r.mime, dur: Math.min(r.dur, MAX_VOICE), url: null, audio: null, peaks: resample(levels) };
       $('#preview-len').textContent = fmt(S.pending.dur);
       buildWave($('#preview-wave'), S.pending.peaks);
       $('#btn-preview').classList.remove('is-playing');
       setComposerMode('preview');
-    } catch {
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // annulé entre-temps
+      Voice.cancel();
       setComposerMode('text');
+      toast("L'enregistrement a échoué. Réessaie.");
     } finally {
       S.stopping = false;
     }
@@ -985,8 +1147,9 @@
     S.pending = null;
   }
 
-  $('#btn-rec-stop').addEventListener('click', stopRecording);
+  $('#btn-rec-stop').addEventListener('click', () => stopRecording());
   $('#btn-rec-cancel').addEventListener('click', () => {
+    S.opening = null;
     Voice.cancel();
     setComposerMode('text');
   });
@@ -1023,34 +1186,50 @@
   $('#btn-voice-send').addEventListener('click', async () => {
     const p = S.pending;
     if (!p) return;
-    const data = await blobToB64(p.blob);
-    if (data.length > MAX_VOICE_BASE64) {
-      toast('Ce vocal est trop lourd.');
-      return;
-    }
-    if (send({ t: 'voice', mime: p.mime, data, dur: Math.round(p.dur * 10) / 10 })) {
-      S.sentPeaks.push(p.peaks);
-      clearPending();
-      setComposerMode('text');
+    if (p.sending) return; // un double appui n'envoie qu'un seul vocal
+    p.sending = true;
+    try {
+      const data = await blobToB64(p.blob);
+      if (S.pending !== p) return;
+      if (data.length > MAX_VOICE_BASE64) {
+        toast('Ce vocal est trop lourd.');
+        return;
+      }
+      if (send({ t: 'voice', mime: p.mime, data, dur: Math.round(p.dur * 10) / 10, re: S.replyTo || undefined })) {
+        cancelReply();
+        S.sentPeaks.push(p.peaks);
+        clearPending();
+        setComposerMode('text');
+      } else toast('Pas de connexion. Ton vocal est gardé, réessaie.');
+    } catch {
+      toast("L'envoi a échoué. Réessaie.");
+    } finally {
+      p.sending = false;
     }
   });
 
   /* ---------- Fin et effacement ---------- */
 
-  function wipeChat() {
-    if (Voice.isRecording()) Voice.cancel();
-    clearPending();
-    setComposerMode('text');
+  /** keepDraft : simple coupure de réseau, on garde le vocal ou le texte en cours. */
+  function wipeChat(keepDraft) {
+    if (!keepDraft) {
+      S.opening = null;
+      Voice.cancel();
+      clearPending();
+      setComposerMode('text');
+      input.value = '';
+      autosize();
+      updateAction();
+    }
     for (const id of [...S.voices.keys()]) consumeVoice(id);
     S.outgoing.clear();
+    S.quotes.clear();
+    cancelReply();
     $('#messages').replaceChildren();
     hideTyping();
     $('#inactive-banner').hidden = true;
     S.awayUntil = 0;
     renderAway();
-    input.value = '';
-    autosize();
-    updateAction();
     S.sentPeaks = [];
   }
 
@@ -1214,7 +1393,9 @@
     if (!r.ok) throw new Error(data.error || 'Impossible de continuer pour le moment.');
     return data;
   }
-  const netError = (err) => (navigator.onLine === false ? 'Pas de connexion internet.' : err.message);
+  const netError = (err) => (navigator.onLine === false ? 'Pas de connexion internet.'
+    : err instanceof TypeError ? 'Disso ne répond pas. Réessaie dans un instant.' // le serveur n'a pas pu être joint
+      : err.message);
 
   /* Clés d'accès : le téléphone signe un défi, Disso ne reçoit qu'une clé publique. */
   const pkSupported = !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
@@ -1423,7 +1604,7 @@
     }
   });
 
-/* ---------- Menu du compte (bouton rond en bas de l'accueil) ---------- */
+/* ---------- Menu du compte (bouton rond dans le menu en haut de l'accueil) ---------- */
   const fan = $('#fan');
   /** Place les actions visibles sur l'arc (5 ou 6 selon que « Installer » est proposé). */
   function layoutFan() {

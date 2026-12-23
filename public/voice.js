@@ -14,32 +14,87 @@
   ];
 
   let ctx = null;
-  let workletReady = null;
+  let session = 0; // change à chaque début ou annulation : une ouverture dépassée s'arrête d'elle-même
+  let wantedRatio = 1;
   const rec = { stream: null, src: null, node: null, dest: null, recorder: null, chunks: [], startedAt: 0, mime: '', timer: null };
+
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  function within(promise, ms, what) {
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(what)), ms); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+  }
+  function aborted() {
+    const e = new Error('Enregistrement annulé');
+    e.name = 'AbortError';
+    return e;
+  }
 
   function supported() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && window.AudioWorkletNode);
   }
 
-  async function ensureContext() {
-    if (!ctx) {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      workletReady = ctx.audioWorklet.addModule('/pitch-worklet.js');
+  /** Un moteur audio neuf pour chaque vocal : sur iPhone, un ancien peut rester bloqué
+      après un appel, un changement d'app ou la lecture d'un son, et n'enregistre alors rien. */
+  async function openContext() {
+    let last;
+    for (let i = 0; i < 2; i++) {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        await within(c.audioWorklet.addModule('/pitch-worklet.js'), 8000, 'Changeur de voix indisponible');
+        if (c.state !== 'running') await within(c.resume(), 1500, 'Moteur audio bloqué');
+        // Il doit vraiment avancer, pas seulement se dire prêt
+        const t = c.currentTime;
+        for (let k = 0; k < 50 && c.currentTime <= t; k++) await wait(20);
+        if (c.currentTime <= t) throw new Error('Moteur audio bloqué');
+        return c;
+      } catch (e) {
+        last = e;
+        c.close().catch(() => {});
+      }
     }
-    if (ctx.state === 'suspended') await ctx.resume();
-    await workletReady;
-    return ctx;
+    throw last;
   }
 
-  async function start(ratio, onTick) {
-    if (rec.recorder) return;
-    const c = await ensureContext();
-    const stream = await navigator.mediaDevices.getUserMedia({
-      // Pas d'annulation d'écho ni de gain automatique : ils déforment la voix
-      // (inutiles pour un vocal). On garde seulement la réduction du bruit de fond.
+  async function openMic() {
+    // Pas d'annulation d'écho ni de gain automatique : ils déforment la voix
+    // (inutiles pour un vocal). On garde seulement la réduction du bruit de fond.
+    const ask = () => navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false, channelCount: 1 },
     });
+    try {
+      return await ask();
+    } catch (e) {
+      // Micro encore occupé par le vocal précédent ou une autre app : on retente une fois
+      if (e.name !== 'NotReadableError' && e.name !== 'AbortError') throw e;
+      await wait(400);
+      return ask();
+    }
+  }
+
+  /**
+   * Démarre un vocal. La promesse aboutit quand le son est vraiment capté.
+   * onTick(secondes) ; onLost() si le micro ou le moteur audio s'arrête en route.
+   */
+  async function start(ratio, onTick, onLost) {
+    cancel();
+    const mine = session;
+    wantedRatio = ratio;
+
+    const stream = await openMic();
+    if (mine !== session) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw aborted();
+    }
     rec.stream = stream;
+    // Le moteur s'ouvre après le micro : il prend ainsi la bonne fréquence (écouteurs Bluetooth…)
+    const c = await openContext();
+    if (mine !== session) {
+      c.close().catch(() => {});
+      throw aborted();
+    }
+    ctx = c;
+    rec.peak = 0;
     rec.src = c.createMediaStreamSource(stream);
     rec.dest = c.createMediaStreamDestination();
 
@@ -95,7 +150,7 @@
     mix.connect(rec.boost).connect(comp).connect(limiter);
     limiter.connect(rec.dest);
     limiter.connect(rec.analyser);
-    applyRatio(ratio, true);
+    applyRatio(wantedRatio, true);
     rec.levelTimer = setInterval(adjustBoost, 100);
 
     rec.mime = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) || '';
@@ -106,9 +161,32 @@
     rec.recorder.ondataavailable = (e) => {
       if (e.data && e.data.size) rec.chunks.push(e.data);
     };
+    // Prêt dès maintenant à recevoir l'arrêt, même s'il vient du téléphone et pas de nous
+    rec.done = new Promise((resolve) => {
+      rec.recorder.onstop = resolve;
+      rec.recorder.onerror = resolve;
+    });
     rec.recorder.start(250);
-    rec.startedAt = performance.now();
-    rec.timer = setInterval(() => onTick && onTick((performance.now() - rec.startedAt) / 1000), 200);
+    // On compte le temps réellement enregistré, pas celui de la montre
+    rec.startedAt = c.currentTime;
+
+    let lost = false;
+    const lose = () => {
+      if (lost || mine !== session) return;
+      lost = true;
+      if (onLost) onLost();
+    };
+    stream.getAudioTracks().forEach((t) => t.addEventListener('ended', lose));
+    rec.done.then(lose);
+    let prev = c.currentTime;
+    let still = 0;
+    rec.timer = setInterval(() => {
+      if (c.currentTime > prev || document.hidden) still = 0;
+      else if (++still === 2) c.resume().catch(() => {}); // interrompu : on relance
+      else if (still >= 12) lose();
+      prev = c.currentTime;
+      if (onTick) onTick(c.currentTime - rec.startedAt);
+    }, 200);
   }
 
   // Réglage du volume automatique
@@ -122,6 +200,7 @@
     let sum = 0;
     for (let i = 0; i < rec.meterBuf.length; i++) sum += rec.meterBuf[i] * rec.meterBuf[i];
     const rms = Math.sqrt(sum / rec.meterBuf.length);
+    if (rms > rec.peak) rec.peak = rms;
     if (rms < SPEECH_FLOOR) return; // pendant les silences on garde le réglage, sans remonter le souffle
     const wanted = Math.min(MAX_BOOST, Math.max(MIN_BOOST, TARGET_RMS / rms));
     const now = rec.boost.gain.value;
@@ -153,6 +232,7 @@
   }
 
   function setRatio(ratio) {
+    wantedRatio = ratio; // vaut aussi si le micro est encore en train de s'ouvrir
     applyRatio(ratio, false);
   }
 
@@ -167,29 +247,42 @@
       (rec.filters || []).forEach((f) => f.disconnect());
     } catch (_) { /* déjà déconnecté */ }
     rec.stream = rec.src = rec.node = rec.dest = rec.recorder = rec.analyser = rec.filters = rec.wet = rec.dry = rec.meter = rec.boost = null;
+    rec.done = null;
     rec.levelTimer = null;
     rec.timer = null;
+    if (ctx) ctx.close().catch(() => {});
+    ctx = null;
   }
 
-  function stop() {
-    return new Promise((resolve, reject) => {
-      const r = rec.recorder;
-      if (!r) return reject(new Error('Aucun enregistrement'));
-      const dur = (performance.now() - rec.startedAt) / 1000;
-      r.onstop = () => {
-        const type = r.mimeType || rec.mime || 'audio/webm';
-        const blob = new Blob(rec.chunks, { type });
-        rec.chunks = [];
-        release();
-        resolve({ blob, mime: type, dur });
-      };
-      r.stop();
-    });
+  /** Termine le vocal. « silent » : le micro n'a rien donné du tout. */
+  async function stop() {
+    const r = rec.recorder;
+    if (!r) throw new Error('Aucun enregistrement');
+    const mine = session;
+    await wait(120); // la fin du dernier mot est encore dans le changeur de voix
+    if (mine !== session) throw aborted();
+    const dur = ctx.currentTime - rec.startedAt;
+    adjustBoost(); // dernière mesure du niveau, utile pour un vocal très court
+    try {
+      if (r.state !== 'inactive') r.stop();
+    } catch (_) { /* déjà arrêté */ }
+    // Certains téléphones n'annoncent jamais la fin : on garde alors ce qui est déjà reçu
+    await Promise.race([rec.done, wait(2500)]);
+    if (mine !== session) throw aborted();
+    const type = r.mimeType || rec.mime || 'audio/webm';
+    const blob = new Blob(rec.chunks, { type });
+    const silent = !rec.chunks.length || rec.peak < 1e-5;
+    session++;
+    rec.chunks = [];
+    release();
+    return { blob, mime: type, dur, silent };
   }
 
+  /** Annule tout, même un micro encore en train de s'ouvrir. */
   function cancel() {
+    session++;
     if (rec.recorder) {
-      rec.recorder.onstop = null;
+      rec.recorder.ondataavailable = null;
       try { rec.recorder.stop(); } catch (_) { /* rien */ }
     }
     rec.chunks = [];

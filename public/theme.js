@@ -32,6 +32,13 @@
     report('Promesse : ' + (r && r.message ? r.message : String(r)), location.pathname);
   });
 
+  // iPhone et iPad : pas de zoom automatique sur les champs. Dans Safari, écarter deux doigts marche
+  // toujours ; ailleurs on n'y touche pas, car ce réglage empêcherait d'agrandir la page.
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) vp.content += ', maximum-scale=1';
+  }
+
   // Ancien nom de l'app : on reprend les réglages enregistrés sous « sutura. » une seule fois.
   try {
     for (const k of ['token', 'voice', 'emojis', 'charter', 'age', 'theme', 'admin']) {
@@ -53,7 +60,7 @@
 
   function apply(theme) {
     document.documentElement.dataset.theme = theme;
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = theme === 'light' ? '#ebf1fa' : '#121733'; }); // exactement le fond de l'app
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = theme === 'light' ? '#edf3ff' : '#121733'; }); // exactement le fond de l'app
     document.querySelectorAll('.theme-toggle').forEach((b) => {
       b.setAttribute('aria-label', theme === 'light' ? 'Passer en thème sombre' : 'Passer en thème clair');
     });
