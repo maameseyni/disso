@@ -1478,4 +1478,4 @@ h2 { font-size: 26px; }
 .ask-wrap[data-kind^="mic"] .btn.ask-ok, :root[data-theme="light"] .ask-wrap[data-kind^="mic"] .btn.ask-ok { background: var(--accent); color: var(--accent-ink); }
 
 /* Vocal écouté : deux coches bien parallèles */
-.vstate .ok svg.seen-ico { width: 20px; height: 14px; flex: none; }
+.vstate .ok svg.seen-ico { width: 16px; height: 11px; flex: none; }
