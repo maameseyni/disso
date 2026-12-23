@@ -1534,3 +1534,20 @@ h2 { font-size: 26px; }
   #wait-sub:has(~ .topics:not([hidden])) { display: none; }
   #wait-scene:has(~ .topics:not([hidden])) { width: 104px; height: 104px; }
 }
+
+/* ---------- Mes étoiles ---------- */
+.fan-item.p6 { --i: 6; }
+.my-stars { padding: 6px 0 22px; text-align: center; }
+.my-stars p { margin: 0; max-width: none; }
+.my-total { display: flex; align-items: center; justify-content: center; gap: 8px; line-height: 1; }
+.my-total[hidden], .my-avg[hidden], .my-list[hidden] { display: none; }
+.my-total b { font-family: var(--serif); font-weight: var(--serif-weight); font-size: 56px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.my-total > span:not(.sr-only) { font-size: 42px; color: var(--accent); }
+.my-avg { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; padding-top: 12px; font-size: 14.5px; color: var(--muted); }
+.my-five { position: relative; display: inline-block; font-size: 17px; line-height: 1; letter-spacing: 1px; color: var(--line); }
+.my-five i { position: absolute; inset: 0 auto 0 0; overflow: hidden; white-space: nowrap; font-style: normal; color: var(--accent); }
+.my-empty { padding: 8px 6px 0; font-size: 15px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
+.my-list { margin: 0; }
+.my-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.my-list dt { color: var(--muted); }
+.my-list dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }

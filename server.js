@@ -514,6 +514,18 @@ async function apiListenerTrained(req, res) {
   json(res, 200, { ok: true });
 }
 
+// Ses propres chiffres. Les étoiles n'apparaissent qu'à partir de 3 notes : avant, on devinerait qui a noté.
+const STARS_FROM = 3;
+async function apiMyStats(req, res) {
+  const userId = await userFromBody(await readBody(req));
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  const [mine, r] = await Promise.all([db.myStats(userId), db.rating(userId)]);
+  if (!mine) return json(res, 401, { error: 'Connexion requise.' });
+  const ratings = r ? Number(r.count) || 0 : 0;
+  const shown = ratings >= STARS_FROM;
+  json(res, 200, { ...mine, ratings, from: STARS_FROM, stars: shown ? r.sum : null, avg: shown ? Math.round((r.sum / ratings) * 10) / 10 : null });
+}
+
 /* ---------- Notifications ---------- */
 
 const push = require('./lib/push').create({ dataDir: DATA_DIR });
@@ -1318,6 +1330,7 @@ async function onRequest(req, res) {
     if (urlPath === '/api/passkey/register/verify' && req.method === 'POST') return await apiPasskeyRegisterVerify(req, res);
     if (urlPath === '/api/passkey/login/options' && req.method === 'POST') return await apiPasskeyLoginOptions(req, res);
     if (urlPath === '/api/passkey/login/verify' && req.method === 'POST') return await apiPasskeyLoginVerify(req, res);
+    if (urlPath === '/api/account/stats' && req.method === 'POST') return await apiMyStats(req, res);
     if (urlPath === '/api/logout' && req.method === 'POST') return await apiLogout(req, res);
     if (urlPath === '/api/account/delete' && req.method === 'POST') return await apiDeleteAccount(req, res);
     if (urlPath.startsWith('/api/admin/')) return await apiAdmin(req, res, urlPath);

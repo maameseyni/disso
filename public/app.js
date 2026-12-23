@@ -2224,13 +2224,52 @@
     el.classList.add('closing');
     setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
   }
-  ['#install-sheet', '#train-sheet', '#notif-sheet'].forEach((sel) => {
+  ['#install-sheet', '#train-sheet', '#notif-sheet', '#stars-sheet'].forEach((sel) => {
     const el = $(sel);
     el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeSheetEl(el)));
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    ['#install-sheet', '#train-sheet', '#notif-sheet'].forEach((sel) => closeSheetEl($(sel)));
+    ['#install-sheet', '#train-sheet', '#notif-sheet', '#stars-sheet'].forEach((sel) => closeSheetEl($(sel)));
+  });
+
+  /* ---------- Mes étoiles ---------- */
+
+  const spent = (ms) => {
+    const min = Math.round(ms / 60000);
+    if (min < 1) return ms > 0 ? 'moins de 1 min' : '0 min';
+    const h = Math.floor(min / 60);
+    return h ? `${h} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}` : `${min} min`;
+  };
+  $('#btn-stars').addEventListener('click', async () => {
+    const num = (n) => Number(n || 0).toLocaleString('fr-FR');
+    $('#my-total').hidden = $('#my-avg').hidden = $('#my-list').hidden = true;
+    $('#my-empty').hidden = false;
+    $('#my-empty').textContent = 'Un instant…';
+    openSheet($('#stars-sheet'));
+    try {
+      const d = await postJson('/api/account/stats', { token: S.token });
+      const has = d.stars !== null;
+      $('#my-total').hidden = $('#my-avg').hidden = !has;
+      $('#my-empty').hidden = has;
+      if (has) {
+        $('#my-sum').textContent = num(d.stars);
+        $('#my-fill').style.width = `${(d.avg / 5) * 100}%`;
+        $('#my-avg-text').textContent = `${d.avg.toLocaleString('fr-FR')} sur 5, avec ${num(d.ratings)} notes`;
+      } else {
+        const left = d.from - d.ratings;
+        $('#my-empty').textContent = d.ratings
+          ? `Encore ${left} note${left > 1 ? 's' : ''} et tes étoiles s'affichent ici. On attend un peu pour que personne ne devine qui t'a noté.`
+          : "Écoute quelqu'un, et tes étoiles s'afficheront ici à partir de 3 notes.";
+      }
+      $('#my-listened').textContent = num(d.listened);
+      $('#my-thanks').textContent = num(d.thanks);
+      $('#my-spoke').textContent = num(d.spoke);
+      $('#my-time').textContent = spent(d.talkMs);
+      $('#my-list').hidden = false;
+    } catch (err) {
+      $('#my-empty').textContent = netError(err);
+    }
   });
 
   /* ---------- Ajouter à l'écran d'accueil ---------- */

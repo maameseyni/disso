@@ -31,6 +31,9 @@ test('exclusion des écouteurs', () => {
   assert.equal(isBanned(null), false);
   assert.equal(isBanned({ count: 2, sum: 2, judged: 2 }), false);
   assert.equal(isBanned({ count: 3, sum: 3, judged: 3 }), true);
+  assert.equal(isBanned({ count: 20, sum: 80, judged: 3 }), true); // 15 % pile
+  assert.equal(isBanned({ count: 21, sum: 84, judged: 3 }), false);
+  assert.equal(isBanned({ count: 300, sum: 1400, judged: 3 }), false);
   assert.equal(isBanned({ count: 5, sum: 12, judged: 0 }), true);
   assert.equal(isBanned({ count: 5, sum: 13, judged: 0 }), false);
 });

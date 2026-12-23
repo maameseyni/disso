@@ -51,6 +51,31 @@ test('sujet et merci', async (t) => {
     p.speaker.close(); p.listener.close();
   });
 
+  await t.test('mes étoiles : seulement les siennes, et à partir de 3 notes', async () => {
+    const { post } = require('./helpers');
+    const b = await newAccount(srv, { trained: true });
+    const get = async (token) => (await post(srv, '/api/account/stats', { token }));
+    assert.strictEqual((await get('faux')).status, 401);
+    for (const stars of [5, 4, 5]) {
+      const before = (await get(b.token)).data;
+      assert.strictEqual(before.stars, null);
+      const s = await connect(srv, (await newAccount(srv)).token);
+      const l = await connect(srv, b.token);
+      s.send({ t: 'join', role: 'speak' });
+      await s.next(is('queued'));
+      l.send({ t: 'join', role: 'listen' });
+      await l.next(is('matched'));
+      await s.next(is('matched'));
+      await finish({ speaker: s, listener: l });
+      s.send({ t: 'rate', stars });
+      await s.next(is('rated'));
+      s.close(); l.close();
+    }
+    const d = (await get(b.token)).data;
+    assert.deepStrictEqual([d.stars, d.avg, d.ratings, d.listened, d.spoke], [14, 4.7, 3, 3, 0]);
+    assert.ok(!('judged' in d));
+  });
+
   await t.test("écouteur absent : il découvre le merci une seule fois à son retour, et noter reste possible", async () => {
     const p = await pair(srv);
     await finish(p);

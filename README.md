@@ -29,7 +29,7 @@ $env:INACTIVITY_MS = '20000'; npm start
 - **Vocaux** : 60 s au maximum, réécoute possible avant l'envoi, **une seule écoute** chez l'autre puis effacement. L'envoyeur voit « écouté ». Environ 360 Ko par minute (Opus 48 kb/s), donc léger en 3G.
 - **Anti-coordonnées** (`public/filter.js`) : numéros (dont +221, écrits en lettres en français, en wolof ou en anglais, ou coupés sur plusieurs messages), emails (même « gmail moussa »), liens (même « t.me/… » ou « moussa point com »), @pseudos, réseaux sociaux (même écrits « s n a p »), « sama nimero »… Le filtre tourne dans le navigateur et sur le serveur.
 - **Effacement** : après 10 min sans message, la discussion est supprimée des deux côtés. Elle est aussi supprimée dès qu'elle se termine. Le serveur relaie les messages et ne les écrit jamais.
-- **Notes des écouteurs** : la personne qui a parlé note de 1 à 5 étoiles et peut cocher « Je me suis senti·e jugé·e ». L'écouteur est exclu au bout de 3 « jugé·e », ou si sa moyenne est sous 2,5 après 5 notes. Les notes sont liées au compte anonyme.
+- **Notes des écouteurs** : la personne qui a parlé note de 1 à 5 étoiles et peut cocher « Je me suis senti·e jugé·e ». L'écouteur est exclu à partir de 3 « jugé·e » s'ils font au moins 15 % de ses notes, ou si sa moyenne est sous 2,5 après 5 notes. Les notes sont liées au compte anonyme.
 
 ## Compte anonyme
 
