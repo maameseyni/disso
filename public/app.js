@@ -549,8 +549,18 @@
       return b;
     }));
     S.reactFor = id;
+    S.reactAt = Date.now();
     q.el.classList.add('picked');
     pop.hidden = false;
+    placeReacts();
+    if (focus) (bar.querySelector('[aria-pressed="true"]') || bar.querySelector('button')).focus({ preventScroll: true });
+  }
+
+  function placeReacts() {
+    const q = S.quotes.get(S.reactFor);
+    if (!q) return;
+    const pop = $('#react-pop');
+    const bar = $('#react-bar');
     // Au-dessus de la bulle ; en dessous s'il n'y a pas la place
     const box = pop.getBoundingClientRect();
     const r = q.el.getBoundingClientRect();
@@ -562,7 +572,6 @@
     const x = q.mine ? r.right - box.left - w : r.left - box.left;
     bar.style.top = `${y}px`;
     bar.style.left = `${Math.min(Math.max(8, x), box.width - w - 8)}px`;
-    if (focus) (bar.querySelector('[aria-pressed="true"]') || bar.querySelector('button')).focus();
   }
 
   function closeReacts() {
@@ -571,9 +580,14 @@
     S.reactFor = null;
     $('#react-pop').hidden = true;
   }
-  $('#react-pop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeReacts(); });
+  $('#react-pop').addEventListener('click', (e) => {
+    // Le doigt qui se lève après l'appui long peut envoyer un clic : il ne doit pas refermer le choix
+    if (e.target === e.currentTarget && Date.now() - S.reactAt > 700) closeReacts();
+  });
+  // Choisir une réaction ne referme pas le clavier
+  $('#react-pop').addEventListener('mousedown', (e) => e.preventDefault());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.reactFor) closeReacts(); });
-  window.addEventListener('resize', () => { if (S.reactFor) closeReacts(); });
+  window.addEventListener('resize', () => { if (S.reactFor) placeReacts(); }); // le clavier s'ouvre ou se ferme
 
   /** Toucher la même réaction une deuxième fois la retire. */
   function sendReact(id, emoji) {

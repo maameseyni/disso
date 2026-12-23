@@ -1481,13 +1481,3 @@ h2 { font-size: 26px; }
 
 /* Vocal écouté : deux coches bien parallèles */
 .vstate .ok svg.seen-ico { width: 16px; height: 11px; flex: none; }
-
-/* Au doigt : répondre et réagir restent visibles à côté de chaque message */
-@media (hover: none), (pointer: coarse) {
-  .msg { max-width: min(80%, calc(100% - 70px)); }
-  .msg:not(.swiping) .reply-btn { opacity: .75; pointer-events: auto; background: none; }
-  .msg:not(.swiping) .reply-btn:active { opacity: 1; color: var(--accent-line); }
-  .reply-btn::before { inset: -7px -2px; }
-  .react-btn { left: calc(100% + 37px); }
-  .msg.mine .react-btn { right: calc(100% + 37px); }
-}
