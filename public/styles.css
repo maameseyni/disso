@@ -1476,3 +1476,6 @@ h2 { font-size: 26px; }
 .ask-wrap[data-kind="mic-off"] .ask-mic-bar { display: block; }
 .ask-wrap[data-kind="mic"] .ask-icon { color: var(--accent-line); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 7%, transparent); }
 .ask-wrap[data-kind^="mic"] .btn.ask-ok, :root[data-theme="light"] .ask-wrap[data-kind^="mic"] .btn.ask-ok { background: var(--accent); color: var(--accent-ink); }
+
+/* Vocal écouté : deux coches bien parallèles */
+.vstate .ok svg.seen-ico { width: 20px; height: 14px; flex: none; }

@@ -407,7 +407,7 @@
   const WAVE_BARS = 32;
   const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
   const MIC_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-  const CHECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5l4.5 4.5L15 8.5M10 16.5l.5.5L22 8.5"/></svg>';
+  const CHECK_ICON = '<svg class="seen-ico" viewBox="0 0 26 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.7l4.8 4.8L16.6 3.8"/><path d="M12.6 13.2l1.3 1.3L23.8 3.8"/></svg>';
 
   function touch() {
     S.lastActivity = Date.now();
@@ -1237,8 +1237,8 @@
     return ask({
       kind: 'mic',
       title: 'Envoyer un vocal ?',
-      text: 'Le micro sert seulement à enregistrer tes vocaux. Ta voix est déguisée avant l\'envoi, sauf si tu choisis ta vraie voix.',
-      ok: 'Autoriser le micro',
+      text: `Le micro sert seulement à enregistrer tes vocaux, avec ta voix déguisée si tu veux. ${isIos ? 'Ton iPhone' : 'Ton appareil'} va te demander de confirmer : choisis « Autoriser ».`,
+      ok: 'Continuer',
       cancel: 'Pas maintenant',
     });
   }
