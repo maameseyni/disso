@@ -484,6 +484,11 @@
     const sc = $('#chart-chat-days').parentElement;
     if (sc.dataset.n !== String(days.length)) { sc.dataset.n = String(days.length); requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; }); }
     hbars($('#chart-buckets'), c.buckets.map((b) => ({ label: b.label, value: b.count })));
+    const topicNames = { famille: 'Famille', couple: 'Couple', travail: 'Travail, études', argent: 'Argent', solitude: 'Solitude', sante: 'Santé', foi: 'Foi', autre: 'Autre chose' };
+    const topics = c.topics || {};
+    const chosen = Object.values(topics).reduce((t, x) => t + x, 0);
+    hbars($('#chart-topics'), Object.entries(topicNames).map(([k, label]) => ({ label, value: topics[k] || 0 })).sort((x, y) => y.value - x.value));
+    set('#topics-note', chosen ? `${n(chosen)} choix, c'est facultatif` : 'aucun choix sur la période');
     const css = getComputedStyle(document.documentElement);
     const col = (v, f) => css.getPropertyValue(v).trim() || f;
     stack($('#causes-bar'), $('#causes-legend'), [

@@ -901,6 +901,10 @@ async function chatStats(p) {
     const d = new Date(c.startedAt);
     heat[d.getUTCDay()][d.getUTCHours()] += 1;
   }
+  const topics = await db.topicTotals(dayKey(p.start)).catch((e) => {
+    console.error('sujets', e.message);
+    return {};
+  });
   const last7 = all.filter((c) => c.startedAt >= Date.now() - 7 * DAY_MS);
   const prev7 = all.filter((c) => c.startedAt >= Date.now() - 14 * DAY_MS && c.startedAt < Date.now() - 7 * DAY_MS);
   return {
@@ -920,6 +924,7 @@ async function chatStats(p) {
     voiceShare: sum(list, (c) => c.messages + c.voices) ? sum(list, (c) => c.voices) / sum(list, (c) => c.messages + c.voices) : 0,
     withBlocked: list.filter((c) => c.blocked > 0).length,
     causes,
+    topics,
     buckets,
     days: days.map((d) => ({ day: d.day, count: d.count, real: d.real, avgMs: d.real ? d.durationMs / d.real : 0 })),
     weekdays,
@@ -1479,6 +1484,7 @@ async function join(ws, role) {
   c.queuedAt = Date.now();
   c.queuedRole = role;
   c.alerted = false;
+  c.topic = null;
   if (partner) {
     if (role === 'speak') createRoom(ws, partner);
     else createRoom(partner, ws);
@@ -1512,6 +1518,7 @@ function createRoom(speaker, listener) {
     messages: 0,
     voices: 0,
     blocked: 0,
+    topic: speaker.c.topic || null,
     speakerId: speaker.c.userId,
     listenerId: listener.c.userId,
   };
@@ -1525,11 +1532,21 @@ function createRoom(speaker, listener) {
     sock.c.role = role;
     sock.c.room = room;
     sock.c.pendingRate = null;
+    sock.c.pendingThanks = null;
   }
+  if (room.topic) countTopic(room.topic);
   count('conversations');
   db.bumpHour(new Date().getUTCHours()).catch((e) => console.error('heure', e.message));
   send(speaker, { t: 'matched', role: 'speak', me: speaker.c.pseudo, partner: listener.c.pseudo, trained: true });
-  send(listener, { t: 'matched', role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo });
+  send(listener, { t: 'matched', role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo, topic: room.topic });
+}
+
+// Sujets et mots de merci possibles, les mêmes que dans l'app : jamais de texte libre.
+const TOPICS = new Set(['famille', 'couple', 'travail', 'argent', 'solitude', 'sante', 'foi', 'autre']);
+const THANKS = new Set(['merci', 'bien', 'seul']);
+
+function countTopic(topic) {
+  db.bumpTopic(dayKey(), topic).catch((e) => console.error('sujet', e.message));
 }
 
 // Réactions possibles, les mêmes que dans l'app : rien d'autre ne passe.
@@ -1637,6 +1654,7 @@ function sendResume(ws, room) {
     me: ws.c.pseudo,
     partner: partner.c.pseudo,
     idleMs: Date.now() - room.lastActivity,
+    topic: role === 'listen' ? room.topic : undefined,
     log: room.log.map((e) => {
       const mine = e.from === role;
       const other = role === 'speak' ? 'listen' : 'speak';
@@ -1696,6 +1714,7 @@ function endRoom(room, reason, by, cause) {
     let rate = null;
     if (ws === room.speaker && room.exchanged && room.listener && room.listener.c && room.listener.c.userId) {
       c.pendingRate = { listener: room.listener.c.userId, expires: Date.now() + RATING_TTL_MS };
+      c.pendingThanks = { ...c.pendingRate };
       rate = { partner: room.listener.c.pseudo };
     }
     send(ws, { t: 'ended', reason: ws === by ? 'self' : reason, rate });
@@ -1750,6 +1769,11 @@ async function onMessage(ws, raw, isBinary) {
       db.touch(userId).catch(() => {});
       markActive(userId);
       const resumedRoom = c.state === 'idle' ? resumeSeat(ws) : null;
+      // Les mercis ne doivent jamais empêcher d'entrer
+      const thanks = await db.takeThanks(userId).catch((e) => {
+        console.error('mercis', e.message);
+        return { count: 0, unseen: [] };
+      });
       send(ws, {
         inChat: c.state === 'chat',
         canListen: !isBanned(await db.rating(userId)),
@@ -1757,6 +1781,7 @@ async function onMessage(ws, raw, isBinary) {
         blocked: await db.isBlocked(userId),
         inactivityMs: INACTIVITY_MS,
         maxVoiceSeconds: MAX_VOICE_SECONDS,
+        thanks,
         ...queueStats(),
         t: 'welcome',
       });
@@ -1883,6 +1908,32 @@ async function onMessage(ws, raw, isBinary) {
     case 'end':
       if (c.state === 'chat') endRoom(c.room, 'partner', ws, c.role === 'speak' ? 'speaker' : 'listener');
       break;
+    case 'topic': {
+      // De quoi la personne veut parler : facultatif, une seule fois, oublié avec la discussion.
+      if (c.role !== 'speak' || !TOPICS.has(m.k)) return;
+      if (c.state === 'queued') c.topic = m.k;
+      else if (c.state === 'chat' && !c.room.topic) {
+        c.room.topic = m.k;
+        countTopic(m.k);
+        send(partnerOf(ws), { t: 'topic', k: m.k });
+      }
+      break;
+    }
+    case 'thanks': {
+      const to = c.pendingThanks;
+      if (!to || to.expires < Date.now() || !THANKS.has(m.k)) return;
+      c.pendingThanks = null; // un seul merci par discussion
+      // Vu tout de suite si l'écouteur est là et n'a pas commencé une autre discussion
+      const live = [...wss.clients].find((s) => s.c && s.c.userId === to.listener && s.readyState === 1 && s.c.state !== 'chat' && !s.c.hidden);
+      try {
+        const n = await db.addThanks(to.listener, m.k, !!live);
+        if (live && n) send(live, { t: 'thanked', k: m.k, count: n });
+      } catch (e) {
+        console.error('merci', e.message); // compte supprimé entre-temps, par exemple
+      }
+      send(ws, { t: 'thanksSent' });
+      break;
+    }
     case 'rate': {
       const pending = c.pendingRate;
       if (!pending || pending.expires < Date.now()) return;

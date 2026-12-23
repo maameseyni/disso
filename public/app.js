@@ -165,6 +165,7 @@
         S.inactivityMs = m.inactivityMs || S.inactivityMs;
         S.canListen = !!m.canListen;
         S.trained = !!m.trained;
+        setThanks(m.thanks);
         sendVisibility();
         if (S.openListen) { S.openListen = false; setTimeout(() => startListening(), 300); }
         S.blocked = !!m.blocked;
@@ -237,9 +238,22 @@
       case 'ended':
         endChat(m);
         break;
+      case 'topic':
+        S.topic = m.k;
+        if (S.screen === 'chat' && TOPICS[m.k]) toast(`${S.partner} veut parler de ${TOPICS[m.k][1]}.`, 'info', 6000);
+        break;
+      case 'thanked':
+        setThanks({ count: m.count, unseen: [m.k] });
+        break;
+      case 'thanksSent':
+        hideThanks();
+        toast('Ton merci est envoyé.', 'heart');
+        break;
       case 'rated':
         $('#rating').hidden = true;
         $('#rated').hidden = false;
+        // Une bonne écoute : on propose un mot de merci, à la place de la note
+        if (S.stars >= 3 && !$('#judged').checked) showThanks();
         break;
       case 'error':
         if (m.code === 'auth') {
@@ -400,6 +414,110 @@
     setScene($('#wait-scene'), role, false);
     show('waiting');
     startTips(role);
+    S.topicSeen = false;
+    if (role === 'speak') showTopics($('#wait-topics'));
+    else hideTopics();
+  }
+
+  /* ---------- De quoi veux-tu parler ? ---------- */
+
+  // clé : [bouton, suite de « veut parler de … »]
+  const TOPICS = {
+    famille: ['Famille', 'famille'],
+    couple: ['Couple', 'couple'],
+    travail: ['Travail, études', 'travail ou d\'études'],
+    argent: ['Argent', 'problèmes d\'argent'],
+    solitude: ['Solitude', 'solitude'],
+    sante: ['Santé', 'santé'],
+    foi: ['Foi', 'foi'],
+    autre: ['Autre chose', 'autre chose'],
+  };
+  const TOPICS_MS = 12000;
+  let topicsTimer = null;
+
+  /** Quelques choix discrets, facultatifs, qui s'effacent tout seuls si on n'y touche pas. */
+  function showTopics(box) {
+    hideTopics(true);
+    S.topicSeen = true;
+    const q = document.createElement('p');
+    q.className = 'topics-q';
+    q.textContent = 'Tu veux parler de quoi ? C\'est facultatif.';
+    const row = document.createElement('div');
+    row.className = 'topics-row';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Sujet, facultatif');
+    for (const [k, [label]] of Object.entries(TOPICS)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        if (row.classList.contains('done') || !send({ t: 'topic', k })) return;
+        row.classList.add('done');
+        b.classList.add('on');
+        clearTimeout(topicsTimer);
+        topicsTimer = setTimeout(hideTopics, 1100);
+      });
+      row.append(b);
+    }
+    box.replaceChildren(q, row);
+    box.hidden = false;
+    const wait = () => {
+      clearTimeout(topicsTimer);
+      if (!row.classList.contains('done')) topicsTimer = setTimeout(hideTopics, TOPICS_MS);
+    };
+    // Tant qu'on fait défiler ou qu'on hésite dessus, on repart pour un tour
+    row.addEventListener('scroll', wait, { passive: true });
+    row.addEventListener('focusin', wait);
+    wait();
+  }
+
+  function hideTopics(now) {
+    clearTimeout(topicsTimer);
+    for (const box of $$('.topics')) {
+      if (box.hidden) continue;
+      const done = () => { box.hidden = true; box.classList.remove('out'); box.style.height = ''; box.replaceChildren(); };
+      if (now === true || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); continue; }
+      box.style.height = box.offsetHeight + 'px';
+      void box.offsetWidth;
+      box.classList.add('out');
+      topicsTimer = setTimeout(done, 520);
+    }
+  }
+
+  /* ---------- Un mot de merci, qui s'efface si on n'y touche pas ---------- */
+
+  let thanksTimer = null;
+  function showThanks() {
+    const box = $('#thanks');
+    clearTimeout(thanksTimer);
+    box.classList.remove('out');
+    box.hidden = false;
+    thanksTimer = setTimeout(hideThanks, TOPICS_MS);
+  }
+  function hideThanks() {
+    const box = $('#thanks');
+    clearTimeout(thanksTimer);
+    if (box.hidden) return;
+    box.classList.add('out');
+    thanksTimer = setTimeout(() => { box.hidden = true; }, 400);
+  }
+
+  /* ---------- Mercis reçus par l'écouteur ---------- */
+
+  const THANKS = { merci: 'Merci', bien: 'Ça m\'a fait du bien', seul: 'Je me sens moins seul·e' };
+
+  function setThanks(t) {
+    if (!t) return;
+    const n = t.count || 0;
+    $('#listen-sub').textContent = n
+      ? `Tu as déjà aidé ${n} personne${n > 1 ? 's' : ''}.`
+      : "Offre un peu de ton temps à quelqu'un.";
+    const unseen = (t.unseen || []).filter((k) => THANKS[k]);
+    if (!unseen.length) return;
+    const text = unseen.length === 1
+      ? `La personne que tu as écoutée te dit : « ${THANKS[unseen[0]]} »`
+      : `${unseen.length} personnes que tu as écoutées t'ont dit merci.`;
+    setTimeout(() => toast(text, 'heart', 6000), 600);
   }
 
   /* ---------- Discussion ---------- */
@@ -714,7 +832,8 @@
       sub.textContent = "Prends ton temps. Ici, on ne juge pas et on ne demande pas qui tu es.";
     } else {
       title.textContent = `${m.partner} a besoin de parler.`;
-      sub.textContent = "Ton rôle : écouter, sans juger et sans demander qui c'est. Pas besoin d'avoir toutes les solutions.";
+      const about = TOPICS[m.topic] ? `Il est question de ${TOPICS[m.topic][1]}. ` : '';
+      sub.textContent = `${about}Ton rôle : écouter, sans juger et sans demander qui c'est. Pas besoin d'avoir toutes les solutions.`;
     }
     sub.textContent += ' Rien n\'est enregistré.';
     $('#messages').append(box);
@@ -779,6 +898,12 @@
     show('chat');
     touch();
     playMatch(m);
+    hideTopics(true);
+    // Quelqu'un écoutait déjà : pas eu le temps de choisir pendant l'attente
+    if (m.role === 'speak' && !S.topicSeen) {
+      matchTimers.push(setTimeout(() => { if (S.screen === 'chat' && S.role === 'speak') showTopics($('#chat-topics')); }, 3000));
+    }
+    S.topicSeen = false;
   }
 
   /** La rencontre : les deux silhouettes se rejoignent, puis la discussion apparaît. */
@@ -788,7 +913,7 @@
     const box = $('#match');
     const scene = $('#match-scene');
     $('#match-title').textContent = m.role === 'speak' ? `${m.partner} est là pour t'écouter` : `${m.partner} a besoin de parler`;
-    $('#match-sub').textContent = m.role === 'speak' ? (m.trained ? 'Prends ton temps. Ton écouteur a suivi la formation Disso.' : 'Prends ton temps.') : 'Écoute, sans juger.';
+    $('#match-sub').textContent = m.role === 'speak' ? (m.trained ? 'Prends ton temps. Ton écouteur a suivi la formation Disso.' : 'Prends ton temps.') : m.topic && TOPICS[m.topic] ? `Sujet : ${TOPICS[m.topic][0].toLowerCase()}. Écoute, sans juger.` : 'Écoute, sans juger.';
     setScene(scene, m.role, true);
     // Relancer les animations à chaque rencontre
     box.hidden = true;
@@ -1443,6 +1568,7 @@
     for (const id of [...S.voices.keys()]) consumeVoice(id);
     S.outgoing.clear();
     closeReacts();
+    hideTopics(true);
     S.quotes.clear();
     cancelReply();
     $('#messages').replaceChildren();
@@ -1488,6 +1614,8 @@
     } else {
       $('#rating').hidden = true;
     }
+    clearTimeout(thanksTimer);
+    $('#thanks').hidden = true;
     show('ended');
   }
 
@@ -1601,6 +1729,8 @@
   $('#btn-rate').addEventListener('click', () => {
     if (S.stars) send({ t: 'rate', stars: S.stars, judged: $('#judged').checked });
   });
+
+  $$('#thanks [data-k]').forEach((b) => b.addEventListener('click', () => send({ t: 'thanks', k: b.dataset.k })));
 
   /* ---------- Compte : un code Disso, sans numéro ---------- */
 

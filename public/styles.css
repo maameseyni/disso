@@ -1481,3 +1481,56 @@ h2 { font-size: 26px; }
 
 /* Vocal écouté : deux coches bien parallèles */
 .vstate .ok svg.seen-ico { width: 16px; height: 11px; flex: none; }
+
+/* ---------- Le sujet : discret, facultatif, s'efface tout seul ---------- */
+.topics { width: 100%; overflow: hidden; animation: topics-in .4s ease-out; transition: opacity .3s ease, height .3s cubic-bezier(.4, 0, .2, 1) .2s; }
+.topics[hidden] { display: none; }
+.topics.out { opacity: 0; height: 0 !important; }
+@keyframes topics-in { from { opacity: 0; transform: translateY(6px); } }
+.topics-q { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.topics-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.topics-row button {
+  flex: none; min-height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+  background: var(--surface); color: var(--text); font: 600 13.5px/1 var(--sans); white-space: nowrap;
+  transition: opacity .25s, background .2s, color .2s;
+}
+.topics-row button:active { transform: scale(.96); }
+.topics-row.done button { opacity: .3; }
+.topics-row button.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* Dans la discussion : une seule ligne qu'on fait glisser */
+.topics.in-chat .topics-q { margin: 0 4px 6px; }
+.topics.in-chat .topics-row { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding-bottom: 9px; scrollbar-width: none; }
+.topics.in-chat .topics-row::-webkit-scrollbar { display: none; }
+
+/* ---------- Un mot de merci ---------- */
+.thanks { width: 100%; margin-top: 14px; animation: topics-in .4s ease-out .3s backwards; transition: opacity .35s ease; }
+.thanks.out { opacity: 0; }
+.thanks[hidden] { display: none; }
+.thanks-q { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); }
+.thanks-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.thanks-row button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 6px 10px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); font: 600 12.5px/1.25 var(--sans);
+}
+.thanks-row button span { font: 20px/1.2 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.thanks-row button:active { transform: scale(.97); }
+/* Pendant l'attente, le sujet prend la place de la phrase jaune, qui revient ensuite : rien ne défile */
+.wait-tip:has(+ .topics:not([hidden])), .topics:not([hidden]) + .notif-nudge { display: none; }
+@container (max-height: 655px) {
+  #wait-scene:has(~ .topics:not([hidden])) { width: 120px; height: 120px; }
+  .topics .topics-row { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .topics .topics-row::-webkit-scrollbar { display: none; }
+  #wait-sub:has(~ .topics:not([hidden])) { display: none; }
+}
+/* Pendant l'attente, les sujets occupent la largeur : deux colonnes régulières, plus aérées sur les grands écrans */
+@container (min-height: 655.1px) {
+  #wait-topics { margin-top: clamp(4px, 2.6cqh, 26px); }
+  #wait-topics .topics-q { margin-bottom: clamp(12px, 2cqh, 18px); font-size: 14.5px; }
+  #wait-topics .topics-row { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 1.5cqh, 13px); }
+  #wait-topics .topics-row button { width: 100%; min-height: clamp(38px, 6cqh, 52px); font-size: 15px; }
+}
+/* Écrans moyens : le temps du choix, le dessin se réduit et la petite phrase s'efface */
+@container (min-height: 655.1px) and (max-height: 815px) {
+  #wait-sub:has(~ .topics:not([hidden])) { display: none; }
+  #wait-scene:has(~ .topics:not([hidden])) { width: 104px; height: 104px; }
+}

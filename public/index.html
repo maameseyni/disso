@@ -164,7 +164,7 @@
         </button>
         <button class="choice" id="btn-listen" type="button">
           <strong>Je veux écouter</strong>
-          <span>Offre un peu de ton temps à quelqu'un.</span>
+          <span id="listen-sub">Offre un peu de ton temps à quelqu'un.</span>
           <span class="stat" id="stat-listen"></span>
         </button>
         <p class="note warn" id="blocked-note" hidden>
@@ -212,6 +212,7 @@
         <h2 id="wait-title"></h2>
         <p class="note" id="wait-sub"></p>
         <p class="wait-tip" id="wait-tip" aria-live="polite"></p>
+        <div class="topics" id="wait-topics" hidden></div>
         <div class="notif-nudge" id="notif-nudge" hidden>
           <span class="notif-nudge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.8H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
           <span id="nudge-text">Être prévenu·e d'un message quand Disso est fermé</span>
@@ -257,6 +258,8 @@
           <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span id="typing-text"></span>
         </div>
+
+        <div class="topics in-chat" id="chat-topics" hidden></div>
 
         <!-- Répondre à un message -->
         <div class="reply-bar" id="reply-bar" hidden>
@@ -347,6 +350,14 @@
           <p class="note">Ta note est anonyme. Les écouteurs qui jugent sont exclus.</p>
         </div>
         <p class="note ok" id="rated" hidden>Merci. Ta note aide à garder cet endroit bienveillant.</p>
+        <div class="thanks" id="thanks" hidden>
+          <p class="thanks-q">Un mot pour la remercier&nbsp;?</p>
+          <div class="thanks-row">
+            <button type="button" data-k="merci"><span aria-hidden="true">🙏</span>Merci</button>
+            <button type="button" data-k="bien"><span aria-hidden="true">🤗</span>Ça m'a fait du bien</button>
+            <button type="button" data-k="seul"><span aria-hidden="true">💪</span>Je me sens moins seul·e</button>
+          </div>
+        </div>
       </div>
       <button class="btn ghost block" id="btn-again" type="button">Revenir à l'accueil</button>
     </section>
