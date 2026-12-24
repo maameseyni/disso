@@ -252,6 +252,20 @@
         <div class="react-bar" id="react-bar">
           <div class="react-row" id="react-row" role="group" aria-label="Choisis une réaction"></div>
         </div>
+        <div class="emoji-panel react-more" id="react-more" hidden>
+          <div class="emoji-tabs" role="tablist" aria-label="Catégories d'emojis" id="react-tabs"></div>
+          <div class="emoji-grid" id="react-grid" role="tabpanel"></div>
+        </div>
+        <div class="react-menu" id="react-menu">
+          <button id="react-reply" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6 4 11.5 9.5 17"/><path d="M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5"/></svg>
+            Répondre
+          </button>
+          <button class="react-del" id="react-del" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V4.8h4V7M7 7l.8 12.2h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5"/></svg>
+            Supprimer
+          </button>
+        </div>
       </div>
 
       <footer class="dock">
@@ -482,7 +496,7 @@
         <div class="sheet-head"><h2 id="notif-title">Notifications</h2><button class="sheet-close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
         <p class="sheet-note" id="notif-why"></p>
         <label class="switch-row">
-          <span><b>Messages reçus</b><small>Quand on t'écrit et que Disso n'est pas ouvert. Jamais le contenu du message.</small></span>
+          <span><b>Messages et réactions</b><small>Quand on t'écrit ou qu'on réagit, et que Disso n'est pas ouvert. Jamais le contenu du message.</small></span>
           <input type="checkbox" class="switch" id="notif-messages">
         </label>
         <label class="switch-row">

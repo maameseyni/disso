@@ -1443,21 +1443,20 @@ h2 { font-size: 26px; }
 .react-pop { position: absolute; inset: 0; z-index: 20; }
 .react-pop[hidden] { display: none; }
 .react-bar {
-  position: absolute; padding: 5px; border-radius: 999px;
+  position: absolute; padding: 4px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(6, 8, 20, .32);
   animation: react-in .2s cubic-bezier(.2, .9, .3, 1.2);
 }
 .react-row button {
-  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
-  font: 25px/44px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; color: var(--text);
+  width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  font: 21px/38px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; color: var(--text);
   transition: transform .15s, background .15s;
 }
 .react-row button[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--accent); }
 @media (hover: hover) and (pointer: fine) { .react-row button:hover { transform: scale(1.18); } }
 .react-row button:active { transform: scale(.9); }
 .react-row { display: flex; gap: 2px; }
-.msg.picked { box-shadow: 0 0 0 2px var(--focus); }
-@media (max-width: 339px) { .react-row button { width: 40px; } }
+.msg.picked { z-index: 2; box-shadow: 0 0 0 2px var(--focus); }
 
 /* Les conditions tiennent sur deux lignes, même sur un petit téléphone */
 .ask p.ask-note { max-width: none; white-space: nowrap; }
@@ -1568,3 +1567,38 @@ h2 { font-size: 26px; }
   .my-list dd { margin-bottom: 2px; font-size: 20px; }
   .my-list dt { font-size: 12px; }
 }
+
+/* Message pas encore confirmé : « Envoi… » n'apparaît que si ça dure */
+.msg .sending { display: block; height: 0; overflow: hidden; font-size: 12px; line-height: 16px; text-align: right; opacity: 0; animation: sending .2s .9s forwards; }
+@keyframes sending { to { height: 16px; opacity: .72; } }
+
+/* « Répondre » et « Supprimer », sous la bulle touchée */
+.react-menu {
+  position: absolute; display: grid; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(6, 8, 20, .32); animation: react-in .2s cubic-bezier(.2, .9, .3, 1.2);
+}
+.react-menu button {
+  display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 16px 0 11px; border: 0; background: none;
+  color: var(--text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.react-menu button[hidden] { display: none; }
+.react-menu button + button { border-top: 1px solid var(--line); }
+.react-menu svg { width: 17px; height: 17px; flex: none; color: var(--accent-line); }
+.react-menu .react-del, .react-menu .react-del svg { color: var(--danger); }
+.react-menu button:active { background: var(--surface-2); }
+@media (hover: hover) and (pointer: fine) { .react-menu button:hover { background: var(--surface-2); } }
+
+/* Message supprimé : il ne reste que sa place, sans menu ni geste */
+.msg.deleted { pointer-events: none; padding: 7px 13px 8px; color: var(--muted); background: none; border: 1px dashed var(--line); font-size: 14px; font-style: italic; }
+.msg { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.msg.waiting { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .react-bar, .react-menu { animation: none; } }
+
+/* Le « + » des réactions : tous les emojis, en bas de la discussion */
+.react-row button.react-plus { display: grid; place-items: center; margin-left: 2px; color: var(--muted); background: var(--surface-2); }
+.react-plus svg { width: 19px; height: 19px; }
+.react-pop.more .react-bar, .react-pop.more .react-menu { display: none; }
+.react-more { position: absolute; left: 10px; right: 10px; bottom: 10px; margin: 0; }
+.react-more .emoji-grid { height: min(270px, 42cqh); }
+.react-more .emoji-grid button, #emoji-grid button { font-size: 23px; }
+@media (max-width: 339px) { .react-row button { width: 34px; } }

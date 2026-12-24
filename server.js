@@ -614,8 +614,8 @@ async function notifyUser(userId, kind, payload, opts) {
   }
 }
 
-/** Nouveau message pendant que l'autre n'a pas Disso sous les yeux. Jamais le contenu. */
-function notifyMessage(room, toRole, kind) {
+/** Prévient quelqu'un de la discussion, seulement s'il n'a pas Disso sous les yeux. Jamais le contenu d'un message. */
+function notifyPartner(room, toRole, topic, phrase) {
   const seat = toRole === 'speak' ? room.speaker : room.listener;
   const away = !!room.away[toRole];
   const hidden = !!(seat && seat.c && seat.c.hidden);
@@ -625,9 +625,29 @@ function notifyMessage(room, toRole, kind) {
   const userId = toRole === 'speak' ? room.speakerId : room.listenerId;
   notifyUser(userId, 'message', {
     title: 'Disso',
-    body: kind === 'voice' ? `${who} t'a envoyé un vocal.` : `${who} t'a écrit.`,
+    body: `${who} ${phrase}`,
     tag: 'disso-chat',
-  }, { ttl: 60, urgency: 'high', topic: 'chat' }).catch((e) => console.error('notification', e.message));
+  }, { ttl: 60, urgency: 'high', topic }).catch((e) => console.error('notification', e.message));
+}
+
+function notifyMessage(room, toRole, kind) {
+  notifyPartner(room, toRole, 'chat', kind === 'voice' ? "t'a envoyé un vocal." : "t'a écrit.");
+}
+
+/**
+ * Réaction à un message : son auteur est prévenu. On attend un instant, pour n'annoncer que le dernier choix
+ * si la personne change d'emoji, et rien du tout si elle le retire. Le même emoji n'est annoncé qu'une fois.
+ */
+const REACT_NOTIFY_MS = 1500;
+function notifyReaction(room, entry, fromRole) {
+  if (entry.from === fromRole) return; // son propre message
+  clearTimeout(entry.reactTimer);
+  entry.reactTimer = setTimeout(() => {
+    const emoji = entry.reacts && entry.reacts[fromRole];
+    if (room.ended || !emoji || entry.reactTold === emoji) return;
+    entry.reactTold = emoji;
+    notifyPartner(room, entry.from, 'react', `a réagi ${emoji} à ton ${entry.k === 'v' ? 'vocal' : 'message'}.`);
+  }, REACT_NOTIFY_MS);
 }
 
 /** Quelqu'un attend depuis une minute sans écouteur : on prévient des écouteurs volontaires. */
@@ -1492,6 +1512,7 @@ async function join(ws, role) {
     send(ws, { t: 'error', code: 'full' });
     return;
   }
+  if (c.kicked || c.state !== 'idle') return; // connexion fermée pendant les vérifications
   const others = role === 'speak' ? listenQueue : speakQueue;
   const partner = pullPartner(others, c.userId);
   c.queuedAt = Date.now();
@@ -1550,8 +1571,8 @@ function createRoom(speaker, listener) {
   if (room.topic) countTopic(room.topic);
   count('conversations');
   db.bumpHour(new Date().getUTCHours()).catch((e) => console.error('heure', e.message));
-  send(speaker, { t: 'matched', role: 'speak', me: speaker.c.pseudo, partner: listener.c.pseudo, trained: true });
-  send(listener, { t: 'matched', role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo, topic: room.topic });
+  send(speaker, { t: 'matched', rid: room.id, role: 'speak', me: speaker.c.pseudo, partner: listener.c.pseudo, trained: true });
+  send(listener, { t: 'matched', rid: room.id, role: 'listen', me: listener.c.pseudo, partner: speaker.c.pseudo, topic: room.topic });
 }
 
 // Sujets et mots de merci possibles, les mêmes que dans l'app : jamais de texte libre.
@@ -1562,12 +1583,23 @@ function countTopic(topic) {
   db.bumpTopic(dayKey(), topic).catch((e) => console.error('sujet', e.message));
 }
 
-// Réactions possibles, les mêmes que dans l'app : rien d'autre ne passe.
-const REACTIONS = new Set(['❤️', '🤗', '🙏', '💪', '😢', '😂']);
+// Une réaction est un seul emoji : ni texte, ni chiffre, ni drapeau (on pourrait y glisser un contact).
+const REACTION = /^\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?){0,3}$/u;
 
 /** Réponse à un message : son identifiant, seulement s'il existe dans cette discussion. */
 function replyRef(room, re) {
-  return typeof re === 'string' && re.length <= 64 && room.log.some((e) => e.id === re) ? { re } : {};
+  return typeof re === 'string' && re.length <= 64 && room.log.some((e) => e.id === re && !e.del) ? { re } : {};
+}
+
+/** Numéro que l'app donne à chaque envoi, pour le renvoyer après une coupure sans jamais le doubler. */
+function cidOf(m) {
+  return typeof m.cid === 'string' && /^[\w-]{8,64}$/.test(m.cid) ? m.cid : undefined;
+}
+function alreadySent(ws, cid) {
+  return cid ? ws.c.room.log.find((e) => e.cid === cid && e.from === ws.c.role) : undefined;
+}
+function refuse(ws, cid) {
+  if (cid) send(ws, { t: 'refused', cid });
 }
 
 function remember(room, entry) {
@@ -1600,7 +1632,20 @@ function leaveSeat(ws) {
     room.away[role] = null;
     endRoom(room, 'partner', ws, 'left');
   }, RESUME_MS);
+  room.awayUntil = { ...room.awayUntil, [role]: Date.now() + RESUME_MS };
   send(partnerOf(ws), { t: 'away', ms: RESUME_MS });
+}
+
+/** La même page se reconnecte : son ancienne connexion est morte, elle ne doit plus attendre dans une file. */
+function dropOldSockets(ws, userId) {
+  if (!ws.c.sid) return;
+  for (const old of wss.clients) {
+    if (old === ws || !old.c || old.c.kicked || old.c.userId !== userId || old.c.sid !== ws.c.sid || old.c.state === 'chat') continue;
+    removeFromQueues(old);
+    old.c.kicked = true;
+    trackIp(old.c.ip, -1);
+    old.terminate();
+  }
 }
 
 /**
@@ -1612,7 +1657,8 @@ async function freeStaleSeat(ws, userId) {
     for (const role of ['speak', 'listen']) {
       const seat = role === 'speak' ? room.speaker : room.listener;
       if (seat === ws || room.away[role] || !seat.c || seat.c.userId !== userId) continue;
-      const open = seat.readyState === 1 && !seat.c.hidden && !seat.c.leaving;
+      const samePage = !!ws.c.sid && seat.c.sid === ws.c.sid;
+      const open = !samePage && seat.readyState === 1 && !seat.c.hidden && !seat.c.leaving;
       if (open && (await answersPing(seat))) return;
       if (room.ended || room.away[role] || seat.c.kicked || ws.c.kicked) return;
       seat.c.kicked = true; // sa fermeture ne compte plus comme un départ
@@ -1647,7 +1693,7 @@ function resumeSeat(ws) {
       clearTimeout(room.away[role]);
       room.away[role] = null;
       room.soft[role] = false;
-      Object.assign(ws.c, { state: 'chat', role, room, pseudo: seat.c.pseudo, pendingRate: null });
+      Object.assign(ws.c, { state: 'chat', role, room, pseudo: seat.c.pseudo, pendingRate: null, recentTexts: seat.c.recentTexts, hits: seat.c.hits });
       seat.c.state = 'idle';
       seat.c.room = null;
       if (role === 'speak') room.speaker = ws;
@@ -1661,8 +1707,11 @@ function resumeSeat(ws) {
 function sendResume(ws, room) {
   const role = ws.c.role;
   const partner = partnerOf(ws);
+  const heavy = room.log.reduce((n, e) => n + (e.k === 'v' && e.from !== role && !e.listened && e.data ? e.data.length : 0), 0);
+  if (heavy) send(ws, { t: 'soon', size: heavy });
   send(ws, {
     t: 'resumed',
+    rid: room.id,
     role,
     me: ws.c.pseudo,
     partner: partner.c.pseudo,
@@ -1672,12 +1721,16 @@ function sendResume(ws, room) {
       const mine = e.from === role;
       const other = role === 'speak' ? 'listen' : 'speak';
       const r = e.reacts ? { mine: e.reacts[role] || null, theirs: e.reacts[other] || null } : undefined;
-      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text, re: e.re, r };
-      return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, re: e.re, r, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
+      // Supprimé : il ne reste que sa place dans la discussion
+      if (e.del) return { id: e.id, k: 't', mine, text: 'Message supprimé', del: 1, cid: mine ? e.cid : undefined };
+      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text, re: e.re, r, cid: mine ? e.cid : undefined };
+      return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, re: e.re, r, cid: mine ? e.cid : undefined, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
     }),
   });
   send(partner, { t: 'back' });
-  if (room.soft[role === 'speak' ? 'listen' : 'speak']) send(ws, { t: 'gone' });
+  const other = role === 'speak' ? 'listen' : 'speak';
+  if (room.soft[other]) send(ws, { t: 'gone' });
+  else if (room.away[other] && room.awayUntil && room.awayUntil[other] > Date.now()) send(ws, { t: 'away', ms: room.awayUntil[other] - Date.now() });
 }
 
 function partnerOf(ws) {
@@ -1759,6 +1812,8 @@ async function onMessage(ws, raw, isBinary) {
   }
   if (!m || typeof m.t !== 'string') return;
   const c = ws.c;
+  c.alive = true;
+  if (m.t === 'ping') return send(ws, { t: 'pong' }); // l'app vérifie que la connexion marche encore
   if (m.t !== 'hello' && !c.userId) return; // pas identifié : seul « hello » peut dire que la session est morte
 
   switch (m.t) {
@@ -1776,6 +1831,8 @@ async function onMessage(ws, raw, isBinary) {
       }
       if (c.kicked) return; // fermée entre-temps
       if (!userId) return send(ws, { t: 'error', code: 'auth' });
+      if (typeof m.sid === 'string' && m.sid.length >= 8 && m.sid.length <= 64) c.sid = m.sid;
+      dropOldSockets(ws, userId);
       if (c.state === 'idle') await freeStaleSeat(ws, userId);
       if (c.kicked) return;
       c.userId = userId;
@@ -1788,6 +1845,7 @@ async function onMessage(ws, raw, isBinary) {
         return { count: 0, unseen: [] };
       });
       send(ws, {
+        live: 1, // ce serveur répond aux « ping » et confirme chaque envoi (cid)
         inChat: c.state === 'chat',
         canListen: !isBanned(await db.rating(userId)),
         trained: await db.isTrained(userId),
@@ -1803,7 +1861,10 @@ async function onMessage(ws, raw, isBinary) {
       break;
     }
     case 'join':
-      await join(ws, m.role);
+      // Un double appui ne compte qu'une fois : sinon la même personne serait mise avec deux inconnus à la fois
+      if (c.joining) return;
+      c.joining = true;
+      try { await join(ws, m.role); } finally { c.joining = false; }
       break;
     case 'vis':
       c.hidden = m.hidden === true;
@@ -1838,10 +1899,13 @@ async function onMessage(ws, raw, isBinary) {
       break;
     }
     case 'msg': {
-      if (c.state !== 'chat' || typeof m.text !== 'string') return;
+      const cid = cidOf(m);
+      if (c.state !== 'chat' || typeof m.text !== 'string') return refuse(ws, cid);
       const text = m.text.trim();
-      if (!text || text.length > MAX_TEXT) return;
-      if (!allow(ws)) return send(ws, { t: 'slow' });
+      if (!text || text.length > MAX_TEXT) return refuse(ws, cid);
+      const already = alreadySent(ws, cid);
+      if (already) return send(ws, { t: 'msg', id: already.id, mine: true, text: already.text, re: already.re, cid });
+      if (!allow(ws)) return send(ws, { t: 'slow', cid });
       // Les derniers messages de la même personne (2 minutes) : un numéro coupé en morceaux reste bloqué.
       const now = Date.now();
       c.recentTexts = (c.recentTexts || []).filter((r) => now - r.at < 2 * 60 * 1000).slice(-3);
@@ -1851,7 +1915,7 @@ async function onMessage(ws, raw, isBinary) {
         count('blocked');
         if (c.room) c.room.blocked += 1;
         db.addContactAttempt(c.userId).catch((e) => console.error('tentatives', e.message));
-        return send(ws, { t: 'blocked', reason: check.reason });
+        return send(ws, { t: 'blocked', reason: check.reason, cid });
       }
       const room = c.room;
       room.lastActivity = Date.now();
@@ -1861,21 +1925,24 @@ async function onMessage(ws, raw, isBinary) {
       const id = crypto.randomUUID();
       c.recentTexts.push({ at: now, text });
       const ref = replyRef(room, m.re);
-      remember(room, { id, from: c.role, k: 't', text, ...ref });
-      send(ws, { t: 'msg', id, mine: true, text, ...ref });
+      remember(room, { id, cid, from: c.role, k: 't', text, ...ref });
+      send(ws, { t: 'msg', id, mine: true, text, cid, ...ref });
       send(partnerOf(ws), { t: 'msg', id, mine: false, text, ...ref });
       notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'text');
       break;
     }
     case 'voice': {
-      if (c.state !== 'chat') return;
+      const cid = cidOf(m);
+      if (c.state !== 'chat') return refuse(ws, cid);
       const { data, mime } = m;
       const dur = Number(m.dur);
-      if (typeof data !== 'string' || data.length > MAX_VOICE_BASE64 || !BASE64.test(data)) return;
-      if (typeof mime !== 'string' || !AUDIO_TYPE.test(mime)) return;
-      if (!Number.isFinite(dur) || dur < 0.5 || dur > MAX_VOICE_SECONDS + 1) return;
-      if (!allow(ws)) return send(ws, { t: 'slow' });
-      if (voiceRam + data.length > MAX_VOICE_RAM) return send(ws, { t: 'error', code: 'busy' });
+      if (typeof data !== 'string' || data.length > MAX_VOICE_BASE64 || !BASE64.test(data)) return refuse(ws, cid);
+      if (typeof mime !== 'string' || !AUDIO_TYPE.test(mime)) return refuse(ws, cid);
+      if (!Number.isFinite(dur) || dur < 0.5 || dur > MAX_VOICE_SECONDS + 1) return refuse(ws, cid);
+      const already = alreadySent(ws, cid);
+      if (already) return send(ws, { t: 'voiceSent', id: already.id, dur: already.dur, re: already.re, cid });
+      if (!allow(ws)) return send(ws, { t: 'slow', cid });
+      if (voiceRam + data.length > MAX_VOICE_RAM) return send(ws, { t: 'error', code: 'busy', cid });
       voiceRam += data.length;
       const room = c.room;
       room.lastActivity = Date.now();
@@ -1884,23 +1951,41 @@ async function onMessage(ws, raw, isBinary) {
       count('voices');
       const id = crypto.randomUUID();
       const ref = replyRef(room, m.re);
-      remember(room, { id, from: c.role, k: 'v', mime, data, dur, listened: false, ...ref });
+      remember(room, { id, cid, from: c.role, k: 'v', mime, data, dur, listened: false, ...ref });
+      send(partnerOf(ws), { t: 'soon', size: data.length }); // un gros vocal arrive : l'app patiente
       send(partnerOf(ws), { t: 'voice', id, mime, data, dur, ...ref });
-      send(ws, { t: 'voiceSent', id, dur, ...ref });
+      send(ws, { t: 'voiceSent', id, dur, cid, ...ref });
       notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'voice');
       break;
     }
     case 'react': {
       if (c.state !== 'chat' || typeof m.id !== 'string' || m.id.length > 64) return;
       const emoji = m.e === null ? null : String(m.e);
-      if (emoji !== null && !REACTIONS.has(emoji)) return;
-      const entry = c.room.log.find((e) => e.id === m.id);
+      if (emoji !== null && (emoji.length > 16 || !REACTION.test(emoji))) return;
+      const entry = c.room.log.find((e) => e.id === m.id && !e.del);
       if (!entry) return;
       if (!allow(ws)) return send(ws, { t: 'slow' });
       entry.reacts = { ...entry.reacts, [c.role]: emoji };
       c.room.lastActivity = Date.now();
       send(ws, { t: 'react', id: m.id, mine: true, e: emoji });
       send(partnerOf(ws), { t: 'react', id: m.id, mine: false, e: emoji });
+      notifyReaction(c.room, entry, c.role);
+      break;
+    }
+    case 'del': {
+      // Supprimer son propre message, chez les deux : le contenu quitte aussi la mémoire du serveur
+      if (c.state !== 'chat' || typeof m.id !== 'string' || m.id.length > 64) return;
+      const entry = c.room.log.find((e) => e.id === m.id && e.from === c.role);
+      if (!entry) return;
+      if (!entry.del) {
+        if (!allow(ws)) return send(ws, { t: 'slow' });
+        if (entry.data) voiceRam = Math.max(0, voiceRam - entry.data.length);
+        clearTimeout(entry.reactTimer);
+        Object.assign(entry, { del: true, text: '', data: null, reacts: undefined, re: undefined });
+        c.room.lastActivity = Date.now();
+        send(partnerOf(ws), { t: 'del', id: m.id, mine: false });
+      }
+      send(ws, { t: 'del', id: m.id, mine: true });
       break;
     }
     case 'listened':
@@ -2014,6 +2099,10 @@ setInterval(() => {
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.c || ws.c.kicked) continue;
+    // Un gros vocal peut retarder la réponse : tant que des octets arrivent, la connexion vit
+    const bytes = ws._socket ? ws._socket.bytesRead : 0;
+    if (bytes !== ws.c.bytes) ws.c.alive = true;
+    ws.c.bytes = bytes;
     if (!ws.c.alive) {
       ws.terminate();
       continue;

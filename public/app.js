@@ -19,6 +19,11 @@
     },
   };
 
+  function newId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
   const S = {
     ws: null,
     retry: 0,
@@ -42,6 +47,17 @@
     recTypingTimer: null,
     typingHide: null,
     sentPeaks: [],
+    sid: newId(), // cette page : le serveur reconnaît sa reconnexion
+    live: false, // le serveur confirme les envois et répond aux « ping »
+    rid: '', // discussion en cours
+    outbox: [], // envois pas encore confirmés par le serveur
+    heard: new Set(), // vocaux écoutés dans cette discussion
+    toDelete: new Set(), // suppressions pas encore confirmées
+    waitRole: null,
+    wantEnd: false,
+    lastRx: 0,
+    pingAt: 0,
+    slowNet: 0,
     quotes: new Map(), // messages de la discussion auxquels on peut répondre
     replyTo: null,
     reactFor: null,
@@ -109,14 +125,25 @@
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    clearTimeout(S.connTimer);
     S.ws = ws;
     S.ready = false;
+    S.lastRx = Date.now();
+    S.pingAt = 0;
+    S.slowNet = 0;
+    for (const o of S.outbox) o.held = false; // la reprise de la discussion les renverra
     ws.onopen = () => {
+      if (S.ws !== ws) return;
       S.retry = 0;
+      S.lastRx = Date.now();
       setOnline(true);
-      send({ t: 'hello', token: S.token });
+      send({ t: 'hello', token: S.token, sid: S.sid });
     };
     ws.onmessage = (e) => {
+      if (S.ws !== ws) return; // ancienne connexion, déjà remplacée
+      S.lastRx = Date.now();
+      S.pingAt = 0;
+      if (S.ready) for (const o of S.outbox) if (o.held) transmit(o);
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
       handle(m);
@@ -126,14 +153,144 @@
       setOnline(false);
       // En discussion : on garde l'écran, le serveur garde la place quelques secondes
       if (S.screen === 'chat') S.retry = 0;
-      else if (S.screen === 'waiting') {
+      else if (S.screen === 'waiting' && !(S.live && S.waitRole)) {
         show('home');
         toast('Connexion perdue. Réessaie dans un instant.');
       }
       const delay = S.screen === 'chat' ? 700 : Math.min(1000 * 2 ** S.retry, 15000);
       S.retry += 1;
-      setTimeout(connect, delay);
+      clearTimeout(S.connTimer);
+      S.connTimer = setTimeout(() => { if (S.token) connect(); }, delay);
     };
+  }
+
+  /* Un téléphone qui change de réseau ou sort de veille garde parfois une connexion morte : elle a l'air ouverte,
+     mais plus rien ne passe. On la vérifie avec un « ping », et sans réponse on se reconnecte tout de suite. */
+  const PING_IDLE_MS = 8000;
+  const PING_WAIT_MS = 5000;
+
+  function ping(force) {
+    if (!S.ws || S.ws.readyState !== 1 || !S.ready || !S.live) return;
+    if (S.pingAt && !force) return;
+    S.pingAt = Date.now();
+    S.ws.send('{"t":"ping"}');
+  }
+
+  function reconnect() {
+    const old = S.ws;
+    S.ws = null;
+    if (old) try { old.close(); } catch { /* déjà fermée */ }
+    setOnline(false);
+    connect();
+  }
+
+  /** Délai en plus quand un vocal est en route sur un réseau lent (5 Ko par seconde, une minute au plus). */
+  function heavyMs() {
+    const up = S.outbox.reduce((n, o) => n + (o.sentAt && o.msg.data ? o.msg.data.length : 0), 0);
+    return Math.min(60000, (up + S.slowNet) / 5);
+  }
+
+  function watchConnection() {
+    if (document.visibilityState !== 'visible' || !S.ws || !S.token) return;
+    const now = Date.now();
+    if (!S.ready) {
+      if (S.ws.readyState < 2 && now - S.lastRx > 12000) reconnect(); // connexion jamais aboutie
+      return;
+    }
+    if (!S.live) return;
+    if (S.pingAt) {
+      if (now - S.pingAt > PING_WAIT_MS + heavyMs()) reconnect();
+      return;
+    }
+    const waiting = S.outbox.some((o) => o.sentAt && now - o.sentAt > 3000);
+    if (waiting || now - S.lastRx > PING_IDLE_MS) ping();
+  }
+  setInterval(watchConnection, 1000);
+
+  /** Retour dans l'app ou réseau retrouvé : on vérifie sans attendre. */
+  function checkNow() {
+    if (document.visibilityState !== 'visible' || !S.token) return;
+    if (!S.ws || S.ws.readyState > 1) {
+      if (S.ws) { clearTimeout(S.connTimer); connect(); }
+      return;
+    }
+    ping(true);
+  }
+  document.addEventListener('visibilitychange', checkNow);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) checkNow(); });
+  window.addEventListener('online', checkNow);
+
+  /* ----- Envois confirmés : un message reste « Envoi… » jusqu'à la réponse du serveur, et repart après une coupure ----- */
+
+  function post(msg, peaks) {
+    if (!S.live) { // serveur d'avant : il ne confirme rien
+      if (!send(msg)) return false;
+      if (peaks) S.sentPeaks.push(peaks);
+      return true;
+    }
+    const o = { msg: { ...msg, cid: newId() }, peaks, sentAt: 0, el: null };
+    S.outbox.push(o);
+    showWaitingBubble(o);
+    transmit(o);
+    return true;
+  }
+
+  function transmit(o) {
+    if (!S.ws || S.ws.readyState !== 1 || !S.ready || S.screen !== 'chat') return;
+    // Un vocal est lourd : on s'assure d'abord que la connexion répond, sinon il attendrait longtemps pour rien
+    if (o.msg.data && Date.now() - S.lastRx > 1500) {
+      o.held = true;
+      ping();
+      return;
+    }
+    o.held = false;
+    o.sentAt = Date.now();
+    S.ws.send(JSON.stringify(o.msg));
+  }
+
+  function showWaitingBubble(o) {
+    const el = document.createElement('div');
+    el.className = 'msg mine waiting';
+    const p = document.createElement('p');
+    p.textContent = o.msg.t === 'voice' ? `Vocal · ${fmt(o.msg.dur)}` : o.msg.text;
+    const s = document.createElement('span');
+    s.className = 'sending';
+    s.textContent = 'Envoi…';
+    el.append(p, s);
+    o.el = el;
+    const prev = $('#messages').lastElementChild;
+    if (prev && prev.classList.contains('mine')) el.classList.add('cont');
+    $('#messages').append(el);
+    scrollDown();
+  }
+
+  /** Le serveur a répondu : l'envoi quitte la liste d'attente. */
+  function settle(cid) {
+    const i = cid ? S.outbox.findIndex((o) => o.msg.cid === cid) : -1;
+    if (i < 0) return null;
+    const [o] = S.outbox.splice(i, 1);
+    if (o.el) o.el.remove();
+    return o;
+  }
+
+  /** Refusé : on rend le texte à la personne, si elle n'a pas commencé autre chose. */
+  function giveBack(o) {
+    if (!o || o.msg.t !== 'msg' || input.value.trim()) return;
+    input.value = o.msg.text;
+    autosize();
+    updateAction();
+  }
+
+  function retryLater(cid, ms) {
+    const o = S.outbox.find((x) => x.msg.cid === cid);
+    if (!o) return;
+    o.sentAt = 0;
+    setTimeout(() => { if (S.outbox.includes(o) && !o.sentAt) transmit(o); }, ms);
+  }
+
+  function clearOutbox() {
+    for (const o of S.outbox) if (o.el) o.el.remove();
+    S.outbox = [];
   }
 
   /** L'autre a mis l'app en arrière-plan : mention discrète et pastille grise. */
@@ -142,12 +299,12 @@
     $('.chat-head').classList.toggle('gone', gone);
   }
 
-  function send(obj) {
+  function send(obj, quiet) {
     if (S.ws && S.ws.readyState === 1 && (S.ready || obj.t === 'hello')) {
       S.ws.send(JSON.stringify(obj));
       return true;
     }
-    toast('Pas de connexion pour le moment.');
+    if (!quiet) toast('Pas de connexion pour le moment.');
     return false;
   }
 
@@ -162,6 +319,7 @@
       case 'welcome':
         S.reviving = false;
         S.ready = true;
+        S.live = !!m.live;
         S.inactivityMs = m.inactivityMs || S.inactivityMs;
         S.canListen = !!m.canListen;
         S.trained = !!m.trained;
@@ -173,6 +331,16 @@
         renderStats();
         renderBan();
         if (S.screen === 'chat' && !m.inChat) endChat({ reason: 'lost' });
+        else if (S.screen === 'waiting' && !m.inChat) {
+          // La connexion a sauté pendant l'attente : on reprend sa place dans la file
+          if (S.waitRole) { S.rejoin = true; send({ t: 'join', role: S.waitRole }); } else show('home');
+        }
+        break;
+      case 'pong':
+        S.slowNet = 0;
+        break;
+      case 'soon':
+        S.slowNet = Number(m.size) || 0;
         break;
       case 'reported':
         S.reported = true;
@@ -184,12 +352,18 @@
         renderStats();
         break;
       case 'queued':
-        showWaiting(m.role);
+        S.waitRole = m.role;
+        if (S.rejoin && S.screen === 'waiting') { if (S.topicKey) send({ t: 'topic', k: S.topicKey }, true); }
+        else { S.topicKey = null; showWaiting(m.role); }
+        S.rejoin = false;
         break;
       case 'cancelled':
+        S.waitRole = null;
         show('home');
         break;
       case 'matched':
+        S.waitRole = null;
+        S.rejoin = false;
         startChat(m);
         break;
       case 'resumed':
@@ -207,20 +381,35 @@
         S.awayUntil = 0;
         renderAway();
         break;
-      case 'msg':
+      case 'msg': {
+        const o = settle(m.cid);
+        if (S.quotes.has(m.id)) break; // déjà affiché
         addText(m);
+        if (o) S.quotes.get(m.id).el.classList.add('still'); // la bulle est déjà là, elle ne rebondit pas
         touch();
         break;
+      }
       case 'voice':
+        S.slowNet = 0;
+        if (S.quotes.has(m.id)) break;
         addIncomingVoice(m);
         touch();
         break;
-      case 'voiceSent':
+      case 'voiceSent': {
+        const o = settle(m.cid);
+        if (S.quotes.has(m.id)) break;
+        if (o && o.peaks) S.sentPeaks = [o.peaks];
         addOutgoingVoice(m);
+        if (o) S.quotes.get(m.id).el.classList.add('still');
         touch();
         break;
+      }
       case 'react':
         setReact(m.id, m.mine, m.e);
+        touch();
+        break;
+      case 'del':
+        markDeleted(m.id, m.mine);
         touch();
         break;
       case 'listened':
@@ -230,9 +419,15 @@
         showTyping(m.kind);
         break;
       case 'blocked':
-        toast(`${Filter.reasons[m.reason] || 'Message bloqué.'} C'est pour protéger ton anonymat.`);
+        giveBack(settle(m.cid));
+        toast(`Message pas envoyé. ${Filter.reasons[m.reason] || ''} Modifie-le pour l'envoyer.`);
+        break;
+      case 'refused':
+        giveBack(settle(m.cid));
+        toast("Ça n'est pas parti. Réessaie.");
         break;
       case 'slow':
+        if (m.cid) { retryLater(m.cid, 3000); break; } // il repart tout seul
         toast('Doucement… attends quelques secondes.');
         break;
       case 'ended':
@@ -265,6 +460,8 @@
         } else if (m.code === 'maintenance') {
           show('home');
           toast("Disso se met à jour. Les discussions en cours continuent ; réessaie dans quelques minutes.", 'info');
+        } else if (m.code === 'busy' && m.cid) {
+          retryLater(m.cid, 5000);
         } else if (m.code === 'busy') {
           toast('Le serveur est chargé. Réessaie ce vocal dans un instant.');
         } else if (m.code === 'blocked') {
@@ -452,6 +649,7 @@
       b.textContent = label;
       b.addEventListener('click', () => {
         if (row.classList.contains('done') || !send({ t: 'topic', k })) return;
+        S.topicKey = k;
         row.classList.add('done');
         b.classList.add('on');
         clearTimeout(topicsTimer);
@@ -540,13 +738,15 @@
   function appendBubble(el, mine, m, label) {
     const box = $('#messages');
     if (m && m.id) makeReplyable(el, mine, m, label);
-    const prev = box.lastElementChild;
+    const next = box.querySelector('.msg.waiting'); // les envois en cours restent en bas
+    const prev = next ? next.previousElementSibling : box.lastElementChild;
     if (prev && prev.classList.contains('msg') && prev.classList.contains(mine ? 'mine' : 'theirs')) {
       el.classList.add('cont');
     }
-    box.append(el);
+    box.insertBefore(el, next);
     if (!mine) hideTyping();
     scrollDown();
+    if (S.reactFor) placeReacts(); // la bulle choisie a bougé
   }
 
   /* ----- Répondre à un message ----- */
@@ -564,6 +764,7 @@
       const quote = document.createElement('button');
       quote.type = 'button';
       quote.className = 'quote';
+      quote.dataset.re = m.re;
       const who = document.createElement('b');
       who.textContent = q ? quoteWho(q) : 'Réponse';
       const what = document.createElement('span');
@@ -583,11 +784,13 @@
     btn.addEventListener('click', () => startReply(m.id));
     el.append(btn);
 
-    el.addEventListener('dblclick', (e) => {
+    // Un toucher sur la bulle : les réactions au-dessus, « Répondre » en dessous
+    el.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
       const sel = window.getSelection();
-      if (sel) sel.removeAllRanges();
-      startReply(m.id);
+      if (sel && !sel.isCollapsed) return; // on sélectionne du texte à la souris
+      openReacts(m.id, false);
+      S.reactAt -= 400; // pas d'appui long : on peut refermer plus vite
     });
     addSwipe(el, () => startReply(m.id));
 
@@ -648,13 +851,16 @@
 
   function openReacts(id, focus) {
     const q = S.quotes.get(id);
-    if (!q || S.screen !== 'chat') return;
+    if (!q || q.deleted || S.screen !== 'chat') return;
     closeReacts();
     const pop = $('#react-pop');
     const bar = $('#react-bar');
     const sel = window.getSelection();
     if (sel) sel.removeAllRanges();
-    $('#react-row').replaceChildren(...REACTIONS.map(([emoji, name]) => {
+    // Une réaction choisie dans la grande liste prend la dernière place, pour pouvoir la retirer
+    const mine = q.reacts.mine;
+    const quick = !mine || REACTIONS.some((r) => r[0] === mine) ? REACTIONS : [...REACTIONS.slice(0, -1), [mine, mine]];
+    $('#react-row').replaceChildren(...quick.map(([emoji, name]) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = emoji;
@@ -666,6 +872,14 @@
       });
       return b;
     }));
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.className = 'react-plus';
+    plus.setAttribute('aria-label', "Plus d'emojis");
+    plus.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>';
+    plus.addEventListener('click', openMoreReacts);
+    $('#react-row').append(plus);
+    $('#react-del').hidden = !(q.mine && S.live);
     S.reactFor = id;
     S.reactAt = Date.now();
     q.el.classList.add('picked');
@@ -679,29 +893,107 @@
     if (!q) return;
     const pop = $('#react-pop');
     const bar = $('#react-bar');
-    // Au-dessus de la bulle ; en dessous s'il n'y a pas la place
+    // Réactions au-dessus de la bulle, « Répondre » en dessous
     const box = pop.getBoundingClientRect();
-    const r = q.el.getBoundingClientRect();
+    q.el.style.transition = 'none';
+    q.el.style.transform = ''; // mesurer sa vraie place
+    let r = q.el.getBoundingClientRect();
+    // Dernier message, près du bas : la bulle monte un peu pour laisser la place au menu
+    const lack = r.bottom + $('#react-menu').offsetHeight + 16 - box.bottom;
+    if (lack > 0 && lack < 140 && r.top - lack - bar.offsetHeight - 16 > box.top) {
+      q.el.style.transform = `translateY(${-lack}px)`;
+      r = q.el.getBoundingClientRect();
+    }
     const top = Math.max(r.top, $('#messages').getBoundingClientRect().top);
     const h = bar.offsetHeight;
     const w = bar.offsetWidth;
-    let y = top - box.top - h - 8;
-    if (y < 8) y = Math.min(r.bottom - box.top + 8, box.height - h - 8);
-    const x = q.mine ? r.right - box.left - w : r.left - box.left;
+    const reply = $('#react-menu');
+    const rh = reply.offsetHeight;
+    const side = (width) => Math.min(Math.max(8, q.mine ? r.right - box.left - width : r.left - box.left), box.width - width - 8);
+    // Les deux restent toujours visibles, même sur un très long message ou tout en bas de l'écran
+    const y = Math.max(8, Math.min(top - box.top - h - 8, box.height - h - rh - 16));
+    const under = Math.min(r.bottom - box.top + 8, box.height - rh - 8);
     bar.style.top = `${y}px`;
-    bar.style.left = `${Math.min(Math.max(8, x), box.width - w - 8)}px`;
+    bar.style.left = `${side(w)}px`;
+    reply.style.top = `${Math.max(under, y + h + 8)}px`;
+    reply.style.left = `${side(reply.offsetWidth)}px`;
   }
 
   function closeReacts() {
     const q = S.quotes.get(S.reactFor);
-    if (q) q.el.classList.remove('picked');
+    if (q) {
+      q.el.classList.remove('picked');
+      q.el.style.transition = '';
+      q.el.style.transform = '';
+    }
     S.reactFor = null;
     $('#react-pop').hidden = true;
+    $('#react-pop').classList.remove('more');
+    $('#react-more').hidden = true;
   }
+
+  /** Le « + » : tous les emojis, à la place de la petite rangée. */
+  function openMoreReacts() {
+    if (reactView.tab === 0 && !recentEmojis().length) reactView.tab = 1;
+    $('#react-pop').classList.add('more');
+    $('#react-more').hidden = false;
+    renderEmojiTabs(reactView);
+    renderEmojiGrid(reactView);
+    if (matchMedia('(pointer: coarse)').matches) input.blur(); // le clavier laisse la place
+  }
+  $('#react-grid').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !S.reactFor) return;
+    sendReact(S.reactFor, b.textContent);
+    rememberEmoji(b.textContent);
+    closeReacts();
+  });
   $('#react-pop').addEventListener('click', (e) => {
     // Le doigt qui se lève après l'appui long peut envoyer un clic : il ne doit pas refermer le choix
     if (e.target === e.currentTarget && Date.now() - S.reactAt > 700) closeReacts();
   });
+  $('#react-reply').addEventListener('click', () => {
+    const id = S.reactFor;
+    closeReacts();
+    if (id) startReply(id);
+  });
+  $('#react-del').addEventListener('click', async () => {
+    const id = S.reactFor;
+    const q = S.quotes.get(id);
+    closeReacts();
+    if (!q) return;
+    const yes = await ask({
+      title: q.el.classList.contains('voice') ? 'Supprimer ce vocal ?' : 'Supprimer ce message ?',
+      text: "Il sera effacé pour vous deux. L'autre personne l'a peut-être déjà vu.",
+      ok: 'Supprimer',
+      cancel: 'Garder',
+    });
+    if (!yes || S.screen !== 'chat' || !S.quotes.has(id)) return;
+    S.toDelete.add(id);
+    if (send({ t: 'del', id }, true)) ping(true);
+  });
+
+  /** Message supprimé par son auteur : le contenu disparaît, avec ses réactions et là où il est cité. */
+  function markDeleted(id, mine) {
+    S.toDelete.delete(id);
+    const q = S.quotes.get(id);
+    if (!q || q.deleted) return;
+    q.deleted = true;
+    q.label = 'Message supprimé';
+    q.reacts = { mine: null, theirs: null };
+    if (S.reactFor === id) closeReacts();
+    if (S.replyTo === id) cancelReply();
+    consumeVoice(id); // même en cours d'écoute
+    S.outgoing.delete(id);
+    const p = document.createElement('p');
+    p.textContent = mine ? 'Tu as supprimé ce message' : 'Message supprimé';
+    q.el.className = `msg ${mine ? 'mine' : 'theirs'} still deleted${q.el.classList.contains('cont') ? ' cont' : ''}`;
+    q.el.style.transform = '';
+    q.el.replaceChildren(p);
+    for (const quote of $$('.quote')) {
+      if (quote.dataset.re === id) quote.querySelector('span').textContent = q.label;
+    }
+  }
   // Choisir une réaction ne referme pas le clavier
   $('#react-pop').addEventListener('mousedown', (e) => e.preventDefault());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.reactFor) closeReacts(); });
@@ -792,7 +1084,7 @@
 
   function startReply(id) {
     const q = S.quotes.get(id);
-    if (!q || S.screen !== 'chat') return;
+    if (!q || q.deleted || S.screen !== 'chat') return;
     S.replyTo = id;
     $('#reply-who').textContent = q.mine ? 'Tu réponds à ton message' : `Tu réponds à ${quoteWho(q)}`;
     $('#reply-what').textContent = q.label;
@@ -850,20 +1142,36 @@
   function resumeChat(m) {
     matchTimers.forEach(clearTimeout);
     $('#match').hidden = true;
+    const same = !!m.rid && m.rid === S.rid;
+    if (!same) { clearOutbox(); S.heard.clear(); S.toDelete.clear(); }
+    S.rid = m.rid || '';
+    S.waitRole = null;
+    S.rejoin = false;
     wipeChat(S.screen === 'chat');
     setChatHead(m);
     addIntro(m);
+    // Ce que le serveur a déjà reçu avant la coupure n'est pas renvoyé
+    for (const e of m.log || []) if (e.cid) settle(e.cid);
     for (const e of m.log || []) {
-      if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text, re: e.re, r: e.r });
+      if (e.del) {
+        addText({ id: e.id, mine: e.mine, text: e.text });
+        markDeleted(e.id, e.mine);
+      } else if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text, re: e.re, r: e.r });
       else if (e.mine) {
         addOutgoingVoice({ id: e.id, dur: e.dur, re: e.re, r: e.r });
         if (e.listened) markListened(e.id);
+      } else if (S.heard.has(e.id)) {
+        addGoneVoice(e); // écouté juste avant la coupure : il reste effacé
+        if (!e.listened) send({ t: 'listened', id: e.id }, true);
       } else if (!e.listened && e.data) addIncomingVoice({ id: e.id, mime: e.mime, data: e.data, dur: e.dur, re: e.re, r: e.r });
       else addGoneVoice(e);
     }
     show('chat');
+    for (const o of S.outbox) { showWaitingBubble(o); transmit(o); }
     scrollDown();
     S.lastActivity = Date.now() - (m.idleMs || 0);
+    for (const id of S.toDelete) send({ t: 'del', id }, true); // demandé juste avant la coupure
+    if (S.wantEnd) send({ t: 'end' }, true);
   }
 
   /** Un vocal reçu déjà écouté avant le rafraîchissement : il reste effacé. */
@@ -890,6 +1198,11 @@
   }
 
   function startChat(m) {
+    clearOutbox();
+    S.heard.clear();
+    S.toDelete.clear();
+    S.wantEnd = false;
+    S.rid = m.rid || '';
     wipeChat();
     S.reported = false;
     $('#btn-report').classList.remove('done');
@@ -1081,7 +1394,8 @@
         [...wave.children].forEach((bar, i) => (bar.style.transitionDelay = `${i * 18}ms`));
         requestAnimationFrame(() => el.classList.add('gone'));
         state.textContent = 'Écouté, puis effacé';
-        send({ t: 'listened', id });
+        S.heard.add(id);
+        send({ t: 'listened', id }, true);
       } else {
         el.classList.add('gone');
         state.textContent = 'Illisible sur cet appareil';
@@ -1175,10 +1489,10 @@
     if (!text) return;
     const check = Filter.checkText(text);
     if (!check.ok) {
-      toast(`${Filter.reasons[check.reason]} C'est pour protéger ton anonymat.`);
+      toast(`Message pas envoyé. ${Filter.reasons[check.reason]} Modifie-le pour l'envoyer.`);
       return;
     }
-    if (send({ t: 'msg', text, re: S.replyTo || undefined })) {
+    if (post({ t: 'msg', text, re: S.replyTo || undefined })) {
       cancelReply();
       closeEmojis(false);
       input.value = '';
@@ -1193,7 +1507,7 @@
     const now = Date.now();
     if (input.value.trim() && now - S.lastTypingSent > 2500) {
       S.lastTypingSent = now;
-      send({ t: 'typing', kind: 'text' });
+      send({ t: 'typing', kind: 'text' }, true);
     }
   });
   $('#reply-cancel').addEventListener('click', () => {
@@ -1219,38 +1533,41 @@
 
   const EMOJIS = [
     ['🕘', 'Récents', null],
-    ['😊', 'Émotions', '😊 🙂 😌 😮‍💨 😇 🥰 😍 🥹 😅 😂 🤣 😉 😔 😞 😟 🙁 😢 😭 🥺 🥲 😣 😖 😩 😫 😤 😠 😡 😳 🫣 😰 😥 😓 😨 😱 😶 😶‍🌫️ 🫥 😐 😑 🙄 😬 🙃 🫠 🤔 🫤 🤐 🫢 😴 🥱 🤯 😵 😵‍💫 🤒 🤕'],
-    ['🤗', 'Soutien', '🤗 🫂 🙏 💪 👏 🤝 👍 👂 ❤️‍🩹 ❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💕 💞 💖 ✨ 🌱 🌿 🌸 🌻 🕊️ ☀️ 🌤️ 🌈 🌙 ⭐ 🌟 🔥 💯 ✅ 🎉 🍀'],
-    ['👋', 'Gestes', '👋 👌 ✌️ 🤞 🙌 👐 🤲 👀 💭 💬 🤷 🤦 🙋 🙇 🙆 🙅 🤫 🫡 👆 👇 👉 👈 ☝️ ✋ 🤚 🖐️'],
-    ['☕', 'Quotidien', '☕ 🍵 🍽️ 🍞 🍚 🥭 🎵 🎶 📚 📖 ✏️ 💼 🏠 🏫 🏥 🕌 ⛪ 🚌 🚕 🌧️ ⛈️ 🌊 🌴 🏖️ ⚽ 🎮 📱 💡 ⏳ ⏰ 💤 🛏️ 💊 💸 🎁'],
+    ['😊', 'Émotions', '😊 🙂 😌 😮‍💨 😇 🥰 😍 🥹 😅 😂 🤣 😉 😔 😞 😟 🙁 😢 😭 🥺 🥲 😣 😖 😩 😫 😤 😠 😡 😳 🫣 😰 😥 😓 😨 😱 😶 😶‍🌫️ 🫥 😐 😑 🙄 😬 🙃 🫠 🤔 🫤 🤐 🫢 😴 🥱 🤯 😵 😵‍💫 🤒 🤕 😀 😃 😄 😁 😆 😋 😎 🤩 🥳 😏 😒 😕 😮 😲 😦 😧 🤧 🤢 😷 😪 🤭 🤓 🧐 😈 💀 🙈 🙉 🙊'],
+    ['🤗', 'Soutien', '🤗 🫂 🙏 💪 👏 🤝 👍 👂 ❤️‍🩹 ❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💕 💞 💖 ✨ 🌱 🌿 🌸 🌻 🕊️ ☀️ 🌤️ 🌈 🌙 ⭐ 🌟 🔥 💯 ✅ 🎉 🍀 💗 💓 💝 🤎 💐 🌹 🌺 🌷 🦋 🕯️ 🏆 🥇 💎 🎊 🎈 🫶'],
+    ['👋', 'Gestes', '👋 👌 ✌️ 🤞 🙌 👐 🤲 👀 💭 💬 🤷 🤦 🙋 🙇 🙆 🙅 🤫 🫡 👆 👇 👉 👈 ☝️ ✋ 🤚 🖐️ 👊 ✊ 🤛 🤜 🤙 🤘 👎 🙍 🙎 🧎 🚶 🏃 💃 🕺 🧘 🛌'],
+    ['🐱', 'Nature', '🐱 🐶 🐰 🐻 🐼 🦁 🐯 🐵 🐑 🐐 🐄 🐎 🐔 🐥 🦜 🐢 🐟 🐬 🐳 🐘 🦒 🐝 🐞 🌳 🌵 🌾 🍃 🍂 🌼 🌍 🌕 ❄️ ⚡ 💧'],
+    ['☕', 'Quotidien', '☕ 🍵 🍽️ 🍞 🍚 🥭 🎵 🎶 📚 📖 ✏️ 💼 🏠 🏫 🏥 🕌 ⛪ 🚌 🚕 🌧️ ⛈️ 🌊 🌴 🏖️ ⚽ 🎮 📱 💡 ⏳ ⏰ 💤 🛏️ 💊 💸 🎁 🍎 🍌 🍉 🍊 🍍 🥥 🥜 🍗 🐠 🍕 🍔 🍟 🍫 🍰 🎂 🍦 🥤 🚗 🏍️ ✈️ 🚢 ⛵ 🏀 🎤 🎧 🎸 📷 💻 📝 📅 🔑 🔒 🕰️'],
   ].map(([icon, label, list]) => ({ icon, label, list: list ? list.split(' ') : null }));
   const RECENT_KEY = 'disso.emojis';
   const emojiPanel = $('#emoji-panel');
   const emojiBtn = $('#btn-emoji');
-  let emojiTab = 1;
+  // Deux endroits montrent la même liste : la zone de texte et le « + » des réactions
+  const textView = { tabs: '#emoji-tabs', grid: '#emoji-grid', tab: 1 };
+  const reactView = { tabs: '#react-tabs', grid: '#react-grid', tab: 1 };
 
   function recentEmojis() {
     try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; }
   }
-  function renderEmojiTabs() {
-    const tabs = $('#emoji-tabs');
+  function renderEmojiTabs(view) {
+    const tabs = $(view.tabs);
     tabs.textContent = '';
     EMOJIS.forEach((cat, i) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-label', cat.label);
-      b.setAttribute('aria-selected', String(i === emojiTab));
+      b.setAttribute('aria-selected', String(i === view.tab));
       b.textContent = cat.icon;
-      b.addEventListener('click', () => { emojiTab = i; renderEmojiTabs(); renderEmojiGrid(); });
+      b.addEventListener('click', () => { view.tab = i; renderEmojiTabs(view); renderEmojiGrid(view); });
       tabs.append(b);
     });
   }
-  function renderEmojiGrid() {
-    const grid = $('#emoji-grid');
+  function renderEmojiGrid(view) {
+    const grid = $(view.grid);
     grid.textContent = '';
     grid.scrollTop = 0;
-    const list = EMOJIS[emojiTab].list || recentEmojis();
+    const list = EMOJIS[view.tab].list || recentEmojis();
     if (!list.length) {
       const p = document.createElement('p');
       p.className = 'emoji-empty';
@@ -1274,13 +1591,16 @@
     // Sur ordinateur on garde le curseur dans le champ ; sur téléphone, pas de clavier qui cache le panneau
     if (!matchMedia('(pointer: coarse)').matches) input.focus();
     input.dispatchEvent(new Event('input'));
+    rememberEmoji(e);
+  }
+  function rememberEmoji(e) {
     const rec = [e, ...recentEmojis().filter((x) => x !== e)].slice(0, 32);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(rec)); } catch {}
   }
   function openEmojis() {
-    if (!recentEmojis().length && emojiTab === 0) emojiTab = 1;
-    renderEmojiTabs();
-    renderEmojiGrid();
+    if (!recentEmojis().length && textView.tab === 0) textView.tab = 1;
+    renderEmojiTabs(textView);
+    renderEmojiGrid(textView);
     emojiPanel.hidden = false;
     emojiBtn.setAttribute('aria-expanded', 'true');
     emojiBtn.setAttribute('aria-label', 'Revenir au clavier');
@@ -1422,8 +1742,8 @@
       store.set('disso.mic', '1');
       setMicOpening(false);
       runLevelLoop();
-      send({ t: 'typing', kind: 'voice' });
-      S.recTypingTimer = setInterval(() => send({ t: 'typing', kind: 'voice' }), 3000);
+      send({ t: 'typing', kind: 'voice' }, true);
+      S.recTypingTimer = setInterval(() => send({ t: 'typing', kind: 'voice' }, true), 3000);
     } catch (err) {
       if (S.opening !== mine) return; // annulé par la personne
       setMicOpening(false);
@@ -1539,9 +1859,8 @@
         toast('Ce vocal est trop lourd.');
         return;
       }
-      if (send({ t: 'voice', mime: p.mime, data, dur: Math.round(p.dur * 10) / 10, re: S.replyTo || undefined })) {
+      if (post({ t: 'voice', mime: p.mime, data, dur: Math.round(p.dur * 10) / 10, re: S.replyTo || undefined }, p.peaks)) {
         cancelReply();
-        S.sentPeaks.push(p.peaks);
         clearPending();
         setComposerMode('text');
       } else toast('Pas de connexion. Ton vocal est gardé, réessaie.');
@@ -1587,6 +1906,11 @@
   };
 
   function endChat(m) {
+    clearOutbox();
+    S.heard.clear();
+    S.toDelete.clear();
+    S.wantEnd = false;
+    S.rid = '';
     if (S.leaving) {
       wipeChat();
       S.role = null;
@@ -1679,7 +2003,7 @@
       ok: 'Terminer et tout effacer',
       cancel: 'Continuer à parler',
     });
-    if (yes) send({ t: 'end' });
+    if (yes && S.screen === 'chat') { S.wantEnd = S.live; send({ t: 'end' }); ping(true); }
   });
 
   /** L'autre a quitté l'app ou perdu le réseau : on l'attend, avec le temps qu'il lui reste. */
@@ -2208,7 +2532,11 @@
   });
   $('#btn-speak').addEventListener('click', () => send({ t: 'join', role: 'speak' }));
   $('#btn-listen').addEventListener('click', () => startListening());
-  $('#btn-cancel').addEventListener('click', () => send({ t: 'cancel' }));
+  $('#btn-cancel').addEventListener('click', () => {
+    S.waitRole = null;
+    if (send({ t: 'cancel' }, true)) ping(true);
+    else show('home');
+  });
   $('#btn-again').addEventListener('click', () => show('home'));
 
   /* ---------- Petites feuilles (installation, formation, notifications) ---------- */

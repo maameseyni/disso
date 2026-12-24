@@ -21,8 +21,17 @@ test('réagir à un message', async () => {
     // Ignorés : texte libre (un numéro, par exemple) et message inconnu. Le suivant passe, et lui seul arrive.
     react(listener, '77 123 45 67');
     react(listener, '❤️', 'inconnu');
+    for (const non of ['7', '7️⃣', '🇸🇳', '❤️❤️', 'a', '', '❤️ 77', 77]) react(listener, non);
     react(listener, '🤗');
     assert.equal((await speaker.next((x) => x.t === 'react')).e, '🤗', 'remplace la première');
+
+    // La grande liste du « + » : n'importe quel emoji seul, même composé
+    for (const oui of ['🥳', '😮‍💨', '❤️‍🩹', '✌🏾']) {
+      react(listener, oui);
+      assert.equal((await speaker.next((x) => x.t === 'react')).e, oui);
+    }
+    react(listener, '🤗');
+    await speaker.next((x) => x.t === 'react');
 
     react(speaker, '🙏');
     await listener.next((x) => x.t === 'react' && !x.mine);
