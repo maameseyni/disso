@@ -148,6 +148,22 @@ const safeEqual = (a, b) => {
   return crypto.timingSafeEqual(x, y);
 };
 
+/* ---------- Stickers : ajoutés depuis l'administration, gardés en mémoire pour être servis vite ---------- */
+const STICKER_MAX_BYTES = 500_000;
+const STICKER_MAX_COUNT = 120;
+let STICKERS = new Map(); // id -> { id, pack, label, mime, hidden, pos, raw }
+const sortStickers = () => { STICKERS = new Map([...STICKERS.values()].sort((a, b) => a.pos - b.pos).map((s) => [s.id, s])); };
+const stickerMeta = ({ id, pack, label, hidden, raw }) => ({ id, pack, label, hidden, size: raw.length });
+const cleanLabel = (v, max) => String(v == null ? '' : v).replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+/** Le vrai type de l'image, lu dans ses premiers octets : jamais ce que dit le navigateur. */
+function imageType(b) {
+  if (b.length < 16) return null;
+  if (b.readUInt32BE(0) === 0x89504e47) return 'image/png';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  if (/^GIF8[79]a$/.test(b.toString('latin1', 0, 6))) return 'image/gif';
+  return null;
+}
+
 const DEFAULT_PSEUDO = 'Inconnu·e';
 let NAMES = [];
 
@@ -295,7 +311,7 @@ function json(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
-function readBody(req) {
+function readBody(req, max = 64_000) {
   return new Promise((resolve) => {
     let size = 0;
     const chunks = [];
@@ -307,7 +323,7 @@ function readBody(req) {
     };
     req.on('data', (c) => {
       size += c.length;
-      if (size > 64_000) {
+      if (size > max) {
         req.destroy();
         done(null);
       } else chunks.push(c);
@@ -595,6 +611,15 @@ async function apiPushSubscribe(req, res) {
   json(res, 200, { ok: true, messages: wantsMessages, waiting: wantsWaiting });
 }
 
+/** Ce que ce téléphone reçoit vraiment : l'app s'y fie plutôt qu'à ce qu'elle a noté chez elle. */
+async function apiPushStatus(req, res) {
+  const body = await readBody(req);
+  const userId = await userFromBody(body);
+  if (!userId) return json(res, 401, { error: 'Connexion requise.' });
+  const sub = (await db.pushSubsOf(userId)).find((s) => s.endpoint === body.endpoint);
+  json(res, 200, { known: !!sub, messages: !!(sub && sub.wantsMessages), waiting: !!(sub && sub.wantsWaiting) });
+}
+
 async function apiPushUnsubscribe(req, res) {
   const body = await readBody(req);
   const userId = await userFromBody(body);
@@ -631,7 +656,7 @@ function notifyPartner(room, toRole, topic, phrase) {
 }
 
 function notifyMessage(room, toRole, kind) {
-  notifyPartner(room, toRole, 'chat', kind === 'voice' ? "t'a envoyé un vocal." : "t'a écrit.");
+  notifyPartner(room, toRole, 'chat', { voice: "t'a envoyé un vocal.", sticker: "t'a envoyé un sticker." }[kind] || "t'a écrit.");
 }
 
 /**
@@ -1318,6 +1343,8 @@ async function apiAdmin(req, res, urlPath) {
     }
   }
 
+  if (urlPath === '/api/admin/stickers') return apiAdminStickers(req, res);
+
   if (urlPath === '/api/admin/listeners/reset' && req.method === 'POST') {
     const body = await readBody(req);
     const id = body && typeof body.id === 'string' ? body.id : '';
@@ -1326,6 +1353,72 @@ async function apiAdmin(req, res, urlPath) {
     return json(res, 200, { ok: true });
   }
   json(res, 404, { error: 'Introuvable.' });
+}
+
+async function apiAdminStickers(req, res) {
+  const list = (extra) => json(res, 200, { stickers: [...STICKERS.values()].map(stickerMeta), max: STICKER_MAX_COUNT, ...extra });
+  if (req.method === 'GET') return list();
+  const body = await readBody(req, STICKER_MAX_BYTES * 1.4);
+  if (!body) return json(res, 400, { error: 'Image trop lourde ou requête invalide.' });
+  if (req.method === 'POST') {
+    const pack = cleanLabel(body.pack, 24) || 'Disso';
+    const label = cleanLabel(body.label, 40);
+    if (!label) return json(res, 400, { error: 'Donne un nom à ce sticker.' });
+    if (STICKERS.size >= STICKER_MAX_COUNT) return json(res, 400, { error: `${STICKER_MAX_COUNT} stickers au maximum. Supprimes-en d'abord.` });
+    const raw = typeof body.data === 'string' && BASE64.test(body.data) ? Buffer.from(body.data, 'base64') : Buffer.alloc(0);
+    const mime = imageType(raw);
+    if (!mime) return json(res, 400, { error: 'Image non reconnue. Utilise PNG, WebP ou GIF.' });
+    if (raw.length > STICKER_MAX_BYTES) return json(res, 400, { error: 'Image trop lourde (500 Ko au maximum).' });
+    const s = { id: crypto.randomUUID(), pack, label, mime, hidden: false, pos: Math.max(0, ...[...STICKERS.values()].map((x) => x.pos)) + 1 };
+    await db.addSticker({ ...s, data: raw.toString('base64') });
+    STICKERS.set(s.id, { ...s, raw });
+    logAdmin(req, 'sticker_add', '', `${label} (${pack})`);
+    return list({ added: s.id });
+  }
+  const s = STICKERS.get(body.id);
+  if (!s) return json(res, 404, { error: 'Sticker introuvable.' });
+  if (req.method === 'PATCH') {
+    const fields = {};
+    if (typeof body.hidden === 'boolean') fields.hidden = body.hidden;
+    if (cleanLabel(body.label, 40)) fields.label = cleanLabel(body.label, 40);
+    if (cleanLabel(body.pack, 24)) fields.pack = cleanLabel(body.pack, 24);
+    if (Object.keys(fields).length) {
+      await db.updateSticker(s.id, fields);
+      Object.assign(s, fields);
+      logAdmin(req, 'sticker_edit', '', `${s.label} (${s.pack})${'hidden' in fields ? (fields.hidden ? ' : masqué' : ' : affiché') : ''}`);
+    }
+    if (body.move === 'before') {
+      // Échange sa place avec le sticker précédent du même pack
+      const before = [...STICKERS.values()].filter((x) => x.pack === s.pack && x.pos < s.pos).pop();
+      if (before) {
+        const [a, b] = [before.pos, s.pos];
+        await db.updateSticker(s.id, { pos: a });
+        await db.updateSticker(before.id, { pos: b });
+        s.pos = a;
+        before.pos = b;
+        sortStickers();
+      }
+    }
+    return list();
+  }
+  if (req.method === 'DELETE') {
+    await db.deleteSticker(s.id);
+    STICKERS.delete(s.id);
+    logAdmin(req, 'sticker_remove', '', `${s.label} (${s.pack})`);
+    return list();
+  }
+  json(res, 405, { error: 'Introuvable.' });
+}
+
+/** L'image d'un sticker : elle ne change jamais sous la même adresse, le téléphone la garde. */
+function serveSticker(req, res, id) {
+  const s = STICKERS.get(id);
+  if (!s) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
+    return res.end('Introuvable');
+  }
+  res.writeHead(200, { 'Content-Type': s.mime, 'Content-Length': s.raw.length, 'Cache-Control': 'public, max-age=31536000, immutable', ...SECURITY_HEADERS });
+  res.end(req.method === 'HEAD' ? undefined : s.raw);
 }
 
 async function onRequest(req, res) {
@@ -1342,8 +1435,12 @@ async function onRequest(req, res) {
     if (urlPath === '/api/account/recover' && req.method === 'POST') return await apiAccountRecover(req, res);
     if (urlPath === '/api/account/rotate' && req.method === 'POST') return await apiAccountRotate(req, res);
     if (urlPath === '/api/listener/trained' && req.method === 'POST') return await apiListenerTrained(req, res);
+    if (urlPath === '/api/stickers' && req.method === 'GET') {
+      return json(res, 200, { stickers: [...STICKERS.values()].filter((s) => !s.hidden).map(({ id, pack, label }) => ({ id, pack, label })) });
+    }
     if (urlPath === '/api/push/key' && req.method === 'GET') return json(res, 200, { key: push.publicKey });
     if (urlPath === '/api/push/subscribe' && req.method === 'POST') return await apiPushSubscribe(req, res);
+    if (urlPath === '/api/push/status' && req.method === 'POST') return await apiPushStatus(req, res);
     if (urlPath === '/api/client-error' && req.method === 'POST') return await apiClientError(req, res);
     if (urlPath === '/api/push/unsubscribe' && req.method === 'POST') return await apiPushUnsubscribe(req, res);
     if (urlPath === '/api/passkey/register/options' && req.method === 'POST') return await apiPasskeyRegisterOptions(req, res);
@@ -1364,6 +1461,7 @@ async function onRequest(req, res) {
     res.writeHead(405).end();
     return;
   }
+  if (urlPath.startsWith('/stickers/')) return serveSticker(req, res, urlPath.slice(10));
   serveStatic(req, res, urlPath);
 }
 
@@ -1723,7 +1821,7 @@ function sendResume(ws, room) {
       const r = e.reacts ? { mine: e.reacts[role] || null, theirs: e.reacts[other] || null } : undefined;
       // Supprimé : il ne reste que sa place dans la discussion
       if (e.del) return { id: e.id, k: 't', mine, text: 'Message supprimé', del: 1, cid: mine ? e.cid : undefined };
-      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text, re: e.re, r, cid: mine ? e.cid : undefined };
+      if (e.k === 't') return { id: e.id, k: 't', mine, text: e.text, st: e.st, re: e.re, r, cid: mine ? e.cid : undefined };
       return { id: e.id, k: 'v', mine, dur: e.dur, listened: e.listened, re: e.re, r, cid: mine ? e.cid : undefined, ...(!mine && !e.listened ? { mime: e.mime, data: e.data } : {}) };
     }),
   });
@@ -1931,6 +2029,27 @@ async function onMessage(ws, raw, isBinary) {
       notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'text');
       break;
     }
+    case 'sticker': {
+      // Envoyé comme un message, avec l'identifiant du sticker en plus : une app pas encore à jour affiche son nom
+      const cid = cidOf(m);
+      if (c.state !== 'chat' || typeof m.s !== 'string') return refuse(ws, cid);
+      const already = alreadySent(ws, cid);
+      if (already) return send(ws, { t: 'msg', id: already.id, mine: true, text: already.text, st: already.st, re: already.re, cid });
+      const s = STICKERS.get(m.s);
+      if (!s || s.hidden) return refuse(ws, cid);
+      if (!allow(ws)) return send(ws, { t: 'slow', cid });
+      const room = c.room;
+      room.lastActivity = Date.now();
+      room.exchanged = true;
+      room.messages += 1;
+      count('messages');
+      const out = { id: crypto.randomUUID(), text: `Sticker : ${s.label}`, st: s.id, ...replyRef(room, m.re) };
+      remember(room, { ...out, cid, from: c.role, k: 't' });
+      send(ws, { t: 'msg', mine: true, cid, ...out });
+      send(partnerOf(ws), { t: 'msg', mine: false, ...out });
+      notifyMessage(room, c.role === 'speak' ? 'listen' : 'speak', 'sticker');
+      break;
+    }
     case 'voice': {
       const cid = cidOf(m);
       if (c.state !== 'chat') return refuse(ws, cid);
@@ -1981,7 +2100,7 @@ async function onMessage(ws, raw, isBinary) {
         if (!allow(ws)) return send(ws, { t: 'slow' });
         if (entry.data) voiceRam = Math.max(0, voiceRam - entry.data.length);
         clearTimeout(entry.reactTimer);
-        Object.assign(entry, { del: true, text: '', data: null, reacts: undefined, re: undefined });
+        Object.assign(entry, { del: true, text: '', st: undefined, data: null, reacts: undefined, re: undefined });
         c.room.lastActivity = Date.now();
         send(partnerOf(ws), { t: 'del', id: m.id, mine: false });
       }
@@ -2133,6 +2252,11 @@ process.on('SIGINT', shutdown);
 async function main() {
   await db.init();
   NAMES = await db.loadPseudos();
+  try {
+    for (const { data, ...s } of await db.loadStickers()) STICKERS.set(s.id, { ...s, raw: Buffer.from(data, 'base64') });
+  } catch (e) {
+    console.error('stickers', e.message); // Disso démarre quand même, sans stickers
+  }
   const host = process.env.BIND_HOST || '127.0.0.1';
   server.listen(PORT, host, () => {
     console.log(`Disso tourne sur http://${host}:${PORT}`);

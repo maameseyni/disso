@@ -285,8 +285,18 @@
         <!-- Écrire -->
         <!-- Emojis -->
         <div class="emoji-panel" id="emoji-panel" hidden>
-          <div class="emoji-tabs" role="tablist" aria-label="Catégories d'emojis" id="emoji-tabs"></div>
-          <div class="emoji-grid" id="emoji-grid" role="tabpanel"></div>
+          <div class="panel-switch" id="panel-switch" role="tablist" aria-label="Emojis ou stickers" hidden>
+            <button type="button" role="tab" data-view="emojis" aria-selected="true">Emojis</button>
+            <button type="button" role="tab" data-view="stickers" aria-selected="false">Stickers</button>
+          </div>
+          <div id="emoji-view">
+            <div class="emoji-tabs" role="tablist" aria-label="Catégories d'emojis" id="emoji-tabs"></div>
+            <div class="emoji-grid" id="emoji-grid" role="tabpanel"></div>
+          </div>
+          <div id="sticker-view" hidden>
+            <div class="sticker-packs" id="sticker-packs" role="tablist" aria-label="Packs de stickers"></div>
+            <div class="sticker-grid" id="sticker-grid" role="tabpanel"></div>
+          </div>
         </div>
 
         <div class="pill" id="composer">

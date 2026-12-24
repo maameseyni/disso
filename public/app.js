@@ -251,8 +251,11 @@
   function showWaitingBubble(o) {
     const el = document.createElement('div');
     el.className = 'msg mine waiting';
-    const p = document.createElement('p');
-    p.textContent = o.msg.t === 'voice' ? `Vocal · ${fmt(o.msg.dur)}` : o.msg.text;
+    let p = document.createElement('p');
+    if (o.msg.t === 'sticker') {
+      el.classList.add('sticker');
+      p = stickerImage(o.msg.s, 'Sticker');
+    } else p.textContent = o.msg.t === 'voice' ? `Vocal · ${fmt(o.msg.dur)}` : o.msg.text;
     const s = document.createElement('span');
     s.className = 'sending';
     s.textContent = 'Envoi…';
@@ -325,6 +328,7 @@
         S.trained = !!m.trained;
         setThanks(m.thanks);
         sendVisibility();
+        if (!notifSynced) { notifSynced = true; syncNotif(); }
         if (S.openListen) { S.openListen = false; setTimeout(() => startListening(), 300); }
         S.blocked = !!m.blocked;
         S.stats = { listeners: m.listeners || 0, speakers: m.speakers || 0, online: m.online || 0, chats: m.chats || 0 };
@@ -425,6 +429,7 @@
       case 'refused':
         giveBack(settle(m.cid));
         toast("Ça n'est pas parti. Réessaie.");
+        stickersAt = 0; // un sticker a pu être retiré : la liste sera relue
         break;
       case 'slow':
         if (m.cid) { retryLater(m.cid, 3000); break; } // il repart tout seul
@@ -1140,6 +1145,7 @@
 
   /** Reprise après un rafraîchissement ou une coupure : on reconstruit la discussion telle qu'elle était. */
   function resumeChat(m) {
+    loadStickers();
     matchTimers.forEach(clearTimeout);
     $('#match').hidden = true;
     const same = !!m.rid && m.rid === S.rid;
@@ -1156,7 +1162,7 @@
       if (e.del) {
         addText({ id: e.id, mine: e.mine, text: e.text });
         markDeleted(e.id, e.mine);
-      } else if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text, re: e.re, r: e.r });
+      } else if (e.k === 't') addText({ id: e.id, mine: e.mine, text: e.text, st: e.st, re: e.re, r: e.r });
       else if (e.mine) {
         addOutgoingVoice({ id: e.id, dur: e.dur, re: e.re, r: e.r });
         if (e.listened) markListened(e.id);
@@ -1198,6 +1204,7 @@
   }
 
   function startChat(m) {
+    loadStickers();
     clearOutbox();
     S.heard.clear();
     S.toDelete.clear();
@@ -1262,6 +1269,7 @@
   }
 
   function addText(m) {
+    if (m.st) return addSticker(m);
     const el = document.createElement('div');
     el.className = `msg ${m.mine ? 'mine' : 'theirs'}`;
     const p = document.createElement('p');
@@ -1285,6 +1293,29 @@
     }
     el.append(p);
     appendBubble(el, m.mine, m, m.text.trim().replace(/\s+/g, ' ').slice(0, 160));
+  }
+
+  /** Un sticker : l'image seule, sans bulle. Si elle a été retirée depuis, on montre son nom. */
+  function stickerImage(id, text) {
+    const img = document.createElement('img');
+    img.src = `/stickers/${encodeURIComponent(id)}`;
+    img.alt = text;
+    img.width = 132;
+    img.height = 132;
+    img.draggable = false;
+    img.addEventListener('error', () => {
+      const p = document.createElement('p');
+      p.textContent = text;
+      if (img.parentElement) img.parentElement.classList.remove('sticker');
+      img.replaceWith(p);
+    });
+    return img;
+  }
+  function addSticker(m) {
+    const el = document.createElement('div');
+    el.className = `msg sticker ${m.mine ? 'mine' : 'theirs'}`;
+    el.append(stickerImage(m.st, m.text));
+    appendBubble(el, m.mine, m, m.text);
   }
 
   /* ----- Ondes ----- */
@@ -1597,7 +1628,66 @@
     const rec = [e, ...recentEmojis().filter((x) => x !== e)].slice(0, 32);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(rec)); } catch {}
   }
+  /* ----- Stickers : la liste vient du serveur, l'onglet n'existe que s'il y en a ----- */
+  let stickers = [];
+  let stickersAt = 0;
+  let stickerPack = '';
+  let panelView = 'emojis';
+
+  async function loadStickers() {
+    if (Date.now() - stickersAt < 60_000) return;
+    stickersAt = Date.now();
+    try {
+      const r = await fetch('/api/stickers');
+      if (!r.ok) return;
+      stickers = (await r.json()).stickers || [];
+      if (!emojiPanel.hidden) renderPanel();
+    } catch {
+      stickersAt = 0;
+    }
+  }
+
+  function renderPanel() {
+    if (!stickers.length) panelView = 'emojis';
+    $('#panel-switch').hidden = !stickers.length;
+    for (const b of $$('#panel-switch button')) b.setAttribute('aria-selected', String(b.dataset.view === panelView));
+    $('#emoji-view').hidden = panelView !== 'emojis';
+    $('#sticker-view').hidden = panelView !== 'stickers';
+    if (panelView === 'stickers') renderStickers();
+  }
+
+  function renderStickers() {
+    const packs = [...new Set(stickers.map((s) => s.pack))];
+    if (!packs.includes(stickerPack)) stickerPack = packs[0];
+    $('#sticker-packs').hidden = packs.length < 2;
+    $('#sticker-packs').replaceChildren(...packs.map((name) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(name === stickerPack));
+      b.textContent = name;
+      b.addEventListener('click', () => { stickerPack = name; renderStickers(); $('#sticker-grid').scrollTop = 0; });
+      return b;
+    }));
+    $('#sticker-grid').replaceChildren(...stickers.filter((s) => s.pack === stickerPack).map((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-label', `Envoyer le sticker ${s.label}`);
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.draggable = false;
+      img.src = `/stickers/${s.id}`;
+      b.append(img);
+      b.addEventListener('click', () => { if (post({ t: 'sticker', s: s.id, re: S.replyTo || undefined })) cancelReply(); });
+      return b;
+    }));
+  }
+  for (const b of $$('#panel-switch button')) b.addEventListener('click', () => { panelView = b.dataset.view; renderPanel(); });
+
   function openEmojis() {
+    loadStickers();
+    renderPanel();
     if (!recentEmojis().length && textView.tab === 0) textView.tab = 1;
     renderEmojiTabs(textView);
     renderEmojiGrid(textView);
@@ -2399,6 +2489,8 @@
       localStorage.removeItem('disso.passkey');
       localStorage.removeItem('disso.notif');
     } catch { /* rien */ }
+    pushOn = false;
+    notifSynced = false;
   }
 
   async function signOut() {
@@ -2704,7 +2796,14 @@
 
   const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   // Sur iPhone, les notifications ne marchent que si Disso est ajouté à l'écran d'accueil.
-  const pushReady = () => pushSupported && (!isIos || isStandalone()) && Notification.permission !== 'denied';
+  // L'iPhone répond parfois « refusé » alors que les notifications arrivent : un abonnement actif compte plus que sa réponse.
+  let pushOn = false;
+  let notifSynced = false;
+  const pushDenied = () => pushSupported && !pushOn && Notification.permission === 'denied';
+  const pushReady = () => pushSupported && (!isIos || isStandalone()) && !pushDenied();
+  const BLOCKED = isIos
+    ? "Les notifications sont bloquées. Va dans Réglages, puis Notifications, puis Disso, et autorise-les. Si c'est déjà fait, ferme Disso complètement et rouvre-le."
+    : 'Les notifications sont bloquées pour Disso. Autorise-les dans les réglages du navigateur.';
   const notifPrefs = () => { try { return JSON.parse(store.get('disso.notif', '{}')) || {}; } catch { return {}; } };
   let pushKey = null;
   async function getPushKey() {
@@ -2720,50 +2819,73 @@
     const next = { ...{ messages: false, waiting: false }, ...notifPrefs(), ...change };
     const wantsAny = next.messages || next.waiting;
     try {
-      if (wantsAny) {
-        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-        if (perm !== 'granted') {
-          toast(perm === 'denied' ? 'Les notifications sont bloquées pour Disso dans les réglages du téléphone.' : 'Notifications non activées.');
+      // La demande part tout de suite, pendant l'appui. Même si le téléphone répond « refusé », on essaie : c'est l'abonnement qui dit vrai.
+      if (wantsAny && !pushOn && Notification.permission !== 'granted') {
+        if (await Notification.requestPermission() === 'default') {
+          toast('Notifications non activées.');
           renderNotif();
           return false;
         }
       }
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
-      if (!sub && wantsAny) {
-        const key = await getPushKey();
-        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(key) });
-      }
+      if (!sub && wantsAny) sub = await subscribePush(reg);
       if (sub) {
-        const j = sub.toJSON();
-        await postJson('/api/push/subscribe', { token: S.token, sub: { endpoint: j.endpoint, keys: j.keys }, messages: next.messages, waiting: next.waiting });
+        await savePush(sub, next);
         if (!wantsAny) await sub.unsubscribe().catch(() => {});
       }
+      pushOn = !!sub && wantsAny;
       store.set('disso.notif', JSON.stringify(next));
       renderNotif();
       return true;
     } catch (err) {
-      toast(netError(err));
+      toast(err.name === 'NotAllowedError' ? BLOCKED : netError(err), undefined, err.name === 'NotAllowedError' ? 7000 : undefined);
       renderNotif();
       return false;
     }
   }
+  async function subscribePush(reg) {
+    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(await getPushKey()) });
+  }
+  function savePush(sub, want) {
+    const j = sub.toJSON();
+    return postJson('/api/push/subscribe', { token: S.token, sub: { endpoint: j.endpoint, keys: j.keys }, messages: !!want.messages, waiting: !!want.waiting });
+  }
+  /** Remet les interrupteurs d'accord avec la réalité, et répare un abonnement perdu. */
+  async function syncNotif() {
+    if (!pushSupported || !S.token) return;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) return;
+      const want = notifPrefs();
+      const wanted = !!(want.messages || want.waiting);
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub && wanted && Notification.permission === 'granted') sub = await subscribePush(reg);
+      if (sub) {
+        const r = await postJson('/api/push/status', { token: S.token, endpoint: sub.endpoint });
+        if (r.known) store.set('disso.notif', JSON.stringify({ messages: r.messages, waiting: r.waiting }));
+        else if (wanted) await savePush(sub, want);
+        pushOn = r.known || wanted;
+      } else pushOn = false;
+    } catch { /* on garde ce qu'on savait */ }
+    renderNotif();
+  }
   function renderNotif() {
     const p = notifPrefs();
-    const granted = pushSupported && Notification.permission === 'granted';
+    const granted = pushOn || (pushSupported && Notification.permission === 'granted');
     $('#notif-messages').checked = !!(p.messages && granted);
     $('#notif-waiting').checked = !!(p.waiting && granted);
     // Sur iPhone, Safari cache les notifications tant que Disso n'est pas installé sur l'écran d'accueil.
     const needInstall = isIos && !isStandalone();
-    const off = !pushSupported || needInstall || (pushSupported && Notification.permission === 'denied');
+    const off = !pushSupported || needInstall || pushDenied();
     // Jamais grisés : un appui active, ou explique ce qui bloque.
     $('#notif-sheet').classList.toggle('notif-off', off);
     $('#notif-why').textContent = needInstall
       ? "Sur iPhone, les notifications ne marchent qu'avec Disso installé. Ajoute-le à ton écran d'accueil, puis ouvre-le depuis son icône."
       : !pushSupported
         ? (isIos ? 'Mets ton iPhone à jour (iOS 16.4 ou plus récent) pour recevoir les notifications.' : 'Ce navigateur ne gère pas les notifications.')
-        : Notification.permission === 'denied'
-          ? (isIos ? 'Les notifications sont bloquées. Va dans Réglages, puis Notifications, puis Disso, et autorise-les.' : 'Les notifications sont bloquées pour Disso. Autorise-les dans les réglages du navigateur.')
+        : pushDenied()
+          ? BLOCKED
           : "Disso ne montre jamais le contenu d'un message dans une notification.";
     // Pendant l'attente : proposer d'activer, ou dire qu'il faut d'abord installer Disso (iPhone).
     $('#nudge-text').textContent = needInstall
@@ -2772,12 +2894,11 @@
     $('#btn-nudge-on').textContent = needInstall ? 'Voir comment' : 'Activer';
     $('#notif-nudge').hidden = !needInstall && (!pushReady() || !!p.messages || store.get('disso.nudgeOff', '') === '1');
   }
-  $('#btn-notif').addEventListener('click', () => { renderNotif(); openSheet($('#notif-sheet')); });
+  $('#btn-notif').addEventListener('click', () => { renderNotif(); openSheet($('#notif-sheet')); syncNotif(); });
   /** Ce qui empêche les notifications sur ce téléphone, ou rien. */
   function notifBlocker() {
     if (isIos && !isStandalone()) return 'install';
     if (!pushSupported) return isIos ? 'Mets ton iPhone à jour (iOS 16.4 ou plus récent) pour recevoir les notifications.' : 'Ce navigateur ne gère pas les notifications.';
-    if (Notification.permission === 'denied') return isIos ? 'Les notifications sont bloquées. Va dans Réglages, puis Notifications, puis Disso, et autorise-les.' : 'Les notifications sont bloquées pour Disso dans les réglages du navigateur.';
     return null;
   }
   function onSwitch(e, key) {

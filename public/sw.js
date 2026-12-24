@@ -3,7 +3,7 @@
  * même avec un réseau faible. Les discussions ne passent JAMAIS par ce cache
  * (elles passent par la WebSocket, que le service worker ne voit pas).
  */
-const CACHE = 'disso-v178';
+const CACHE = 'disso-v179';
 const SHELL = [
   '/',
   '/index.html',
@@ -41,7 +41,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname === '/ws') return;
   // Jamais de cache pour l'API ni pour l'administration
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/stickers/') || url.pathname.startsWith('/admin')) return;
   event.respondWith(
     fetch(req)
       .then((res) => {

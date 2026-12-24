@@ -125,6 +125,7 @@
     loadAccounts();
     loadModeration();
     loadPseudos();
+    loadStickers();
     clearInterval(timer);
     timer = setInterval(refresh, REFRESH_MS);
   }
@@ -922,6 +923,9 @@
     backup_phrase_kept: ['Phrase des sauvegardes gardée', 'actions'],
     pseudos_add: ['Pseudos ajoutés', 'actions'],
     pseudos_remove: ['Pseudos retirés', 'actions'],
+    sticker_add: ['Sticker ajouté', 'actions'],
+    sticker_edit: ['Sticker modifié', 'actions'],
+    sticker_remove: ['Sticker supprimé', 'actions'],
   };
   let logRows = [];
   let logFilter = 'all';
@@ -1206,6 +1210,149 @@
       toast(err.message);
     }
   }
+
+  /* ---------- Stickers ---------- */
+
+  const ST_SIDE = 384; // assez net pour un sticker affiché en 132 px sur un téléphone
+  const ST_MAX = 500_000;
+  let stickers = [];
+  let stickerMax = 0;
+
+  async function stickerCall(method, body) {
+    const r = await api('/api/admin/stickers', { method, body });
+    stickers = r.stickers;
+    stickerMax = r.max;
+    renderStickers();
+    return r;
+  }
+  const loadStickers = () => stickerCall('GET').catch((err) => toast(err.message));
+  const stickerDo = (method, body, done) => stickerCall(method, body).then(() => done && toast(done)).catch((err) => { toast(err.message); renderStickers(); });
+
+  function renderStickers() {
+    const box = $('#st-list');
+    box.textContent = '';
+    const packs = new Map();
+    for (const s of stickers) packs.set(s.pack, [...(packs.get(s.pack) || []), s]);
+    for (const [pack, list] of packs) {
+      const h = document.createElement('h4');
+      h.className = 'st-pack';
+      h.textContent = `${pack} · ${list.length}`;
+      const ul = document.createElement('ul');
+      ul.className = 'st-grid';
+      list.forEach((s, i) => ul.append(stickerCard(s, i === 0)));
+      box.append(h, ul);
+    }
+    set('#st-count', n(stickers.length));
+    set('#st-badge', n(stickers.length));
+    set('#st-size', stickers.length ? `${n(stickers.reduce((t, s) => t + s.size, 0) / 1000)} Ko · ${stickerMax} au maximum` : '');
+    $('#st-empty').hidden = stickers.length > 0;
+    $('#st-packs').replaceChildren(...[...packs.keys()].map((p) => Object.assign(document.createElement('option'), { value: p })));
+  }
+
+  function stickerCard(s, first) {
+    const li = document.createElement('li');
+    li.className = `st-card${s.hidden ? ' off' : ''}`;
+    const img = document.createElement('img');
+    img.src = `/stickers/${s.id}`;
+    img.alt = '';
+    img.loading = 'lazy';
+    const field = (value, label, key) => {
+      const i = document.createElement('input');
+      i.className = 'input';
+      i.value = value;
+      i.maxLength = key === 'pack' ? 24 : 40;
+      i.setAttribute('aria-label', `${label} de « ${s.label} »`);
+      i.addEventListener('change', () => (i.value.trim() ? stickerDo('PATCH', { id: s.id, [key]: i.value }, 'Enregistré.') : renderStickers()));
+      return i;
+    };
+    const button = (text, label, go) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.setAttribute('aria-label', `${label} « ${s.label} »`);
+      b.addEventListener('click', go);
+      return b;
+    };
+    const acts = document.createElement('div');
+    acts.className = 'st-acts';
+    const up = button('←', 'Avancer', () => stickerDo('PATCH', { id: s.id, move: 'before' }));
+    up.disabled = first;
+    const hide = button(s.hidden ? 'Afficher' : 'Masquer', s.hidden ? 'Afficher' : 'Masquer', () => stickerDo('PATCH', { id: s.id, hidden: !s.hidden }, s.hidden ? 'Visible dans l\'app.' : 'Masqué dans l\'app.'));
+    const del = button('Supprimer', 'Supprimer', () => {
+      if (confirm(`Supprimer le sticker « ${s.label} » ? Pour le retirer sans le perdre, choisis plutôt Masquer.`)) stickerDo('DELETE', { id: s.id }, 'Sticker supprimé.');
+    });
+    del.className = 'bad';
+    acts.append(up, hide, del);
+    li.append(img, field(s.label, 'Nom', 'label'), field(s.pack, 'Pack', 'pack'), acts);
+    return li;
+  }
+
+  const blobBase64 = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(new Error('fichier illisible'));
+    r.readAsDataURL(blob);
+  });
+
+  /** Animé : redessiner l'image figerait l'animation, on garde le fichier d'origine. */
+  async function isAnimated(file) {
+    const t = new TextDecoder('latin1').decode(new Uint8Array(await file.arrayBuffer()));
+    return t.startsWith('GIF8') || (t.startsWith('RIFF') && t.slice(12, 200).includes('ANIM')) || (t.slice(1, 4) === 'PNG' && t.slice(0, 2000).includes('acTL'));
+  }
+
+  /** Réduit l'image dans un carré transparent, en WebP si le navigateur sait le faire. */
+  async function shrink(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch { throw new Error('image non reconnue'); }
+    for (let side = ST_SIDE; side >= 192; side -= 64) {
+      const c = document.createElement('canvas');
+      c.width = c.height = side;
+      const k = Math.min(side / bmp.width, side / bmp.height);
+      const w = bmp.width * k;
+      const h = bmp.height * k;
+      const g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(bmp, (side - w) / 2, (side - h) / 2, w, h);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.88));
+      if (blob && blob.size <= ST_MAX) return blob;
+    }
+    throw new Error('image trop lourde');
+  }
+
+  async function addStickers(files) {
+    const out = $('#st-result');
+    const list = [...files].filter((f) => f.type.startsWith('image/'));
+    if (!list.length) { out.textContent = 'Aucune image dans ce que tu as choisi.'; return; }
+    const pack = $('#st-pack').value.trim();
+    const failed = [];
+    let ok = 0;
+    $('#st-files').disabled = true;
+    for (const f of list) {
+      out.textContent = `Envoi ${ok + failed.length + 1} sur ${list.length}…`;
+      try {
+        let blob = f;
+        if (!(await isAnimated(f))) blob = await shrink(f);
+        else if (f.size > ST_MAX) throw new Error('sticker animé trop lourd, 500 Ko au maximum');
+        const label = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Sticker';
+        await stickerCall('POST', { pack, label, data: await blobBase64(blob) });
+        ok += 1;
+      } catch (err) {
+        failed.push(`${f.name} (${err.message.replace(/\.$/, '')})`);
+      }
+    }
+    $('#st-files').disabled = false;
+    $('#st-files').value = '';
+    out.textContent = '';
+    const line = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; out.append(s); };
+    if (ok) line('ok', `${ok} sticker${ok > 1 ? 's' : ''} ajouté${ok > 1 ? 's' : ''}. `);
+    if (failed.length) line('bad', `Pas ajouté${failed.length > 1 ? 's' : ''} : ${failed.join(', ')}.`);
+  }
+
+  $('#st-files').addEventListener('change', (e) => addStickers(e.target.files));
+  const drop = $('#st-drop');
+  for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); });
+  for (const t of ['dragleave', 'drop']) drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+  drop.addEventListener('drop', (e) => { if (!$('#st-files').disabled) addStickers(e.dataTransfer.files); });
 
   /* ---------- Démarrage ---------- */
 

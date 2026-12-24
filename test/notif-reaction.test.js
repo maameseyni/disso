@@ -19,6 +19,11 @@ test('notification de réaction', async () => {
       });
       assert.equal(r.status, 200);
     }
+    // L'app demande au serveur ce que ce téléphone reçoit vraiment
+    const status = async (who, n) => (await post(srv, '/api/push/status', { token: who.token, endpoint: `https://web.push.apple.com/essai-${n}` })).data;
+    assert.deepEqual(await status(a, 1), { known: true, messages: true, waiting: false });
+    assert.equal((await status(b, 1)).known, false, "jamais l'abonnement d'un autre compte");
+    assert.equal((await post(srv, '/api/push/status', { token: 'faux', endpoint: 'x' })).status, 401);
     const sent = () => srv.logs().split('\n').filter((l) => l.includes('a réagi'));
     speaker.send({ t: 'msg', text: 'Je dors mal en ce moment.' });
     const { id } = await listener.next((m) => m.t === 'msg');
