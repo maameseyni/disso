@@ -181,13 +181,14 @@
     <p>Deux personnes, l'une parle (safran, avec sa bulle), l'autre écoute (bleu, légèrement en retrait). Un fin espace sépare la tête des épaules et les deux silhouettes entre elles. L'icône sert là où le nom ne rentre pas : l'écran d'accueil du téléphone, l'onglet du navigateur, l'avatar de la discussion, les animations d'attente et de rencontre.</p>
     <div class="boards">
       <div class="board surface"><img src="2-icone-app/icone.svg" alt="Icône de l'app" width="150"><span class="cap">Icône de l'app · <code>2-icone-app/icone.svg</code></span></div>
-      <div class="board dark"><img src="1-symbole/symbole-couleur-fond-sombre.svg" alt="Symbole sur fond sombre" width="130"><span class="cap">Symbole seul, fond sombre · <code>1-symbole/symbole-couleur-fond-sombre.svg</code></span></div>
-      <div class="board white"><img src="1-symbole/symbole-couleur-fond-clair.svg" alt="Symbole sur fond clair" width="130"><span class="cap">Symbole seul, fond clair ou impression · <code>1-symbole/symbole-couleur-fond-clair.svg</code></span></div>
+      <div class="board dark"><img src="1-symbole/symbole-relief-fond-sombre.svg" alt="Symbole en relief sur fond sombre" width="130"><span class="cap">En relief, pour les écrans · <code>1-symbole/symbole-relief-fond-sombre.svg</code></span></div>
+      <div class="board white"><img src="1-symbole/symbole-couleur-fond-clair.svg" alt="Symbole sur fond clair" width="130"><span class="cap">À plat, pour l'impression et les petits formats · <code>1-symbole/symbole-couleur-fond-clair.svg</code></span></div>
     </div>
     <ul class="rules">
       <li>Ne jamais placer le symbole sur la même ligne que le nom. Quand il y a de la place pour les deux, utiliser le logo complet.</li>
       <li>Ne pas changer les couleurs des deux personnages, ni les inverser.</li>
-      <li>Ne pas ajouter de contour, d'ombre ou de dégradé au symbole.</li>
+      <li>La version en relief sert aux écrans et aux réseaux. Pour l'impression, les petits formats et les versions une couleur, on prend la version à plat.</li>
+      <li>Ne pas ajouter de contour, d'ombre ou d'autre dégradé au symbole.</li>
     </ul>
   </section>
 
@@ -195,8 +196,8 @@
     <h2>Le logo complet</h2>
     <p>Le symbole au-dessus du nom. C'est la signature des grands formats : affiche, écran d'ouverture, présentation, vidéo, réseaux sociaux. Dans les petits espaces, on choisit l'un ou l'autre : le nom seul en en-tête, le symbole seul en icône.</p>
     <div class="boards">
-      <div class="board dark"><img src="4-logo-complet/logo-complet-couleur-fond-sombre.svg" alt="Logo complet sur fond sombre" width="220"><span class="cap">Sur fond sombre · <code>4-logo-complet/logo-complet-couleur-fond-sombre.svg</code></span></div>
-      <div class="board light"><img src="4-logo-complet/logo-complet-couleur-fond-clair.svg" alt="Logo complet sur fond clair" width="220"><span class="cap">Sur fond clair · <code>4-logo-complet/logo-complet-couleur-fond-clair.svg</code></span></div>
+      <div class="board dark"><img src="4-logo-complet/logo-complet-relief-fond-sombre.svg" alt="Logo complet sur fond sombre" width="220"><span class="cap">Sur fond sombre · <code>4-logo-complet/logo-complet-relief-fond-sombre.svg</code></span></div>
+      <div class="board light"><img src="4-logo-complet/logo-complet-relief-fond-clair.svg" alt="Logo complet sur fond clair" width="220"><span class="cap">Sur fond clair · <code>4-logo-complet/logo-complet-relief-fond-clair.svg</code></span></div>
     </div>
     <ul class="rules">
       <li>Garder les proportions entre le symbole et le nom : ne jamais les agrandir l'un sans l'autre.</li>
@@ -262,7 +263,7 @@
 
   <section>
     <h2>Les réseaux sociaux</h2>
-    <p>Des visuels prêts à publier, aux tailles exactes demandées par chaque réseau.</p>
+    <p>Des visuels prêts à publier, aux tailles exactes demandées par chaque réseau. Les mêmes en double résolution sont dans <code>5-reseaux-sociaux/hd/</code>.</p>
     <div class="social">
       <figure><img src="5-reseaux-sociaux/photo-de-profil-1080.png" alt="Photo de profil"><figcaption>Photo de profil, tous réseaux (1080 × 1080). Le symbole tient dans le rond.</figcaption></figure>
       <figure class="wide"><img src="5-reseaux-sociaux/apercu-de-lien-1200x630.png" alt="Aperçu de lien"><figcaption>Aperçu quand on partage le lien (WhatsApp, Facebook, LinkedIn), 1200 × 630</figcaption></figure>
@@ -292,19 +293,19 @@
     <p>Tout est rangé par dossier. Chaque dessin existe en SVG (vectoriel, net à toutes les tailles, à donner en priorité aux imprimeurs et designers) et en PNG à fond transparent.</p>
     <div class="files">
       <h3>1-symbole · les deux personnes seules</h3>
-      <div><a href="1-symbole/">1-symbole/</a><span>SVG et PNG (256 à 2048 px), en couleur pour fond sombre, couleur pour fond clair, blanc, indigo et noir</span></div>
+      <div><a href="1-symbole/">1-symbole/</a><span>SVG et PNG (256 à 4096 px), en relief, en couleur pour fond sombre, couleur pour fond clair, blanc, indigo et noir</span></div>
       <h3>2-icone-app · l'icône de l'application</h3>
       <div><a href="2-icone-app/icone.svg">2-icone-app/icone.svg</a><span>L'icône aux coins arrondis, vectorielle</span></div>
-      <div><a href="2-icone-app/png/">2-icone-app/png/</a><span>De 16 à 1024 px, App Store (1024, carrée), iPhone (180), Android adaptative (512, et avant-plan 432)</span></div>
+      <div><a href="2-icone-app/png/">2-icone-app/png/</a><span>De 16 à 4096 px, App Store (1024 et 4096, carrée), iPhone (180), Android adaptative (512, 1024 et avant-plan 432), notification Android (96)</span></div>
       <div><a href="2-icone-app/favicon/">2-icone-app/favicon/</a><span>favicon.ico et PNG 16, 32, 48 px pour le site web</span></div>
       <h3>3-nom · DISSO seul</h3>
-      <div><a href="3-nom/">3-nom/</a><span>SVG et PNG (600 à 2400 px) dans les cinq versions, plus deux PNG avec leur fond</span></div>
+      <div><a href="3-nom/">3-nom/</a><span>SVG et PNG (600 à 4096 px) dans les cinq versions, plus deux PNG avec leur fond</span></div>
       <h3>4-logo-complet · le symbole au-dessus du nom</h3>
-      <div><a href="4-logo-complet/">4-logo-complet/</a><span>SVG et PNG (500 à 2000 px) dans les cinq versions, plus deux PNG carrés avec leur fond</span></div>
+      <div><a href="4-logo-complet/">4-logo-complet/</a><span>SVG et PNG (500 à 4096 px) dans les sept versions, plus les carrés avec leur fond (2000 et 4096)</span></div>
       <h3>5-reseaux-sociaux · prêts à publier</h3>
-      <div><a href="5-reseaux-sociaux/">5-reseaux-sociaux/</a><span>Photo de profil, aperçu de lien, story, couverture Facebook, bannières X et LinkedIn</span></div>
+      <div><a href="5-reseaux-sociaux/">5-reseaux-sociaux/</a><span>Photo de profil, aperçu de lien, story, couverture Facebook, bannières X et LinkedIn, et le tout en double dans hd/</span></div>
       <h3>6-animation · le logo animé</h3>
-      <div><a href="6-animation/">6-animation/</a><span>MP4 (carré sombre, carré clair, vertical), MOV et WebM transparents, GIF, SVG animés</span></div>
+      <div><a href="6-animation/">6-animation/</a><span>MP4 en 4K (carré sombre, carré clair, vertical), MOV et WebM transparents, GIF, SVG animés</span></div>
       <h3>7-police · la police du nom</h3>
       <div><a href="7-police/fraunces-750-DISSO.woff2">7-police/fraunces-750-DISSO.woff2</a><span>Fraunces 750, lettres D, I, S, O seulement</span></div>
       <h3>Couleurs</h3>

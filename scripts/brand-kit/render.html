@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <title>Disso · Export du kit de marque</title>
 <style>
+  @font-face { font-family: Sora; src: url(/fonts/sora-latin.woff2); font-weight: 100 800; }
+  @font-face { font-family: Manrope; src: url(/fonts/manrope-latin.woff2); font-weight: 200 800; }
   body { margin: 0; background: #0b0f26; color: #f3ecdf; font: 14px system-ui, sans-serif; }
   header { padding: 18px 24px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #323b6e; }
   button { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid #323b6e; background: #1a2046; color: inherit; cursor: pointer; }
@@ -30,7 +32,8 @@
 <script>
 'use strict';
 const C = { indigo: '#121733', indigoHaut: '#1A2046', brume: '#F3F4FA', creme: '#F3ECDF', encre: '#171B38', safran: '#F0B44C', gris: '#A4ABCC', grisClair: '#5B6185' };
-const VARIANTS = ['couleur-fond-sombre', 'couleur-fond-clair', 'blanc', 'indigo', 'noir'];
+const FLAT = ['couleur-fond-sombre', 'couleur-fond-clair', 'blanc', 'indigo', 'noir'];
+const VARIANTS = ['relief-fond-sombre', 'relief-fond-clair', ...FLAT];
 const log = (m) => { const el = document.getElementById('log'); el.textContent += m + '\n'; el.scrollTop = 1e9; };
 
 const svgCache = {};
@@ -94,27 +97,28 @@ async function pngSquare(rel, out, size, bg, pad = 0) {
 /* ---------- Toutes les images ---------- */
 async function exportPng() {
   // 1. Symbole
-  for (const v of VARIANTS) for (const w of [256, 512, 1024, 2048]) await pngAtWidth(`1-symbole/symbole-${v}.svg`, `1-symbole/png/symbole-${v}-${w}.png`, w);
-  // 2. Icône de l'app
-  for (const s of [1024, 512, 256, 192, 128, 64, 48, 32, 16]) await pngSquare('2-icone-app/icone.svg', `2-icone-app/png/icone-${s}.png`, s);
-  await pngSquare('2-icone-app/icone-carree.svg', '2-icone-app/png/icone-app-store-1024.png', 1024);
-  await pngSquare('2-icone-app/icone-carree.svg', '2-icone-app/png/icone-iphone-180.png', 180);
-  // Android adaptative : avant-plan transparent + version complète sur fond indigo
-  await pngSquare('2-icone-app/icone-android-avant-plan.svg', '2-icone-app/png/android-avant-plan-432.png', 432);
-  {
-    const [c, x] = canvas(512, 512, C.indigo);
-    await draw(x, '2-icone-app/icone-android-avant-plan.svg', { x: 0, y: 0, w: 512, h: 512 });
-    await save('2-icone-app/png/icone-android-adaptative-512.png', c);
+  for (const v of VARIANTS) for (const w of [256, 512, 1024, 2048, 4096]) await pngAtWidth(`1-symbole/symbole-${v}.svg`, `1-symbole/png/symbole-${v}-${w}.png`, w);
+  // 2. Icône de l'app (sous 64 px : la version simplifiée, plus lisible)
+  for (const s of [4096, 2048, 1024, 512, 256, 192, 128, 64]) await pngSquare('2-icone-app/icone.svg', `2-icone-app/png/icone-${s}.png`, s);
+  for (const s of [48, 32, 16]) {
+    await pngSquare('2-icone-app/icone-petite.svg', `2-icone-app/png/icone-${s}.png`, s);
+    await pngSquare('2-icone-app/icone-petite.svg', `2-icone-app/favicon/favicon-${s}.png`, s);
   }
-  for (const s of [16, 32, 48]) await pngSquare('2-icone-app/icone.svg', `2-icone-app/favicon/favicon-${s}.png`, s);
+  for (const s of [1024, 4096]) await pngSquare('2-icone-app/icone-carree.svg', `2-icone-app/png/icone-app-store-${s}.png`, s);
+  await pngSquare('2-icone-app/icone-carree.svg', '2-icone-app/png/icone-iphone-180.png', 180);
+  await pngSquare('2-icone-app/icone-android-avant-plan.svg', '2-icone-app/png/android-avant-plan-432.png', 432);
+  for (const s of [512, 1024]) await pngSquare('2-icone-app/icone-maskable.svg', `2-icone-app/png/icone-android-adaptative-${s}.png`, s);
+  await pngSquare('1-symbole/symbole-blanc.svg', '2-icone-app/png/android-notification-96.png', 96, null, 6);
   // 3. Le nom
-  for (const v of VARIANTS) for (const w of [600, 1200, 2400]) await pngAtWidth(`3-nom/disso-${v}.svg`, `3-nom/png/disso-${v}-${w}.png`, w);
+  for (const v of FLAT) for (const w of [600, 1200, 2400, 4096]) await pngAtWidth(`3-nom/disso-${v}.svg`, `3-nom/png/disso-${v}-${w}.png`, w);
   await pngAtWidth('3-nom/disso-couleur-fond-sombre.svg', '3-nom/png/disso-sur-fond-indigo-2400.png', 2400, C.indigo, 300);
   await pngAtWidth('3-nom/disso-couleur-fond-clair.svg', '3-nom/png/disso-sur-fond-clair-2400.png', 2400, C.brume, 300);
   // 4. Le logo complet
-  for (const v of VARIANTS) for (const w of [500, 1000, 2000]) await pngAtWidth(`4-logo-complet/logo-complet-${v}.svg`, `4-logo-complet/png/logo-complet-${v}-${w}.png`, w);
-  await pngSquare('4-logo-complet/logo-complet-couleur-fond-sombre.svg', '4-logo-complet/png/logo-complet-sur-fond-indigo-2000.png', 2000, C.indigo, 420);
-  await pngSquare('4-logo-complet/logo-complet-couleur-fond-clair.svg', '4-logo-complet/png/logo-complet-sur-fond-clair-2000.png', 2000, C.brume, 420);
+  for (const v of VARIANTS) for (const w of [500, 1000, 2000, 4096]) await pngAtWidth(`4-logo-complet/logo-complet-${v}.svg`, `4-logo-complet/png/logo-complet-${v}-${w}.png`, w);
+  for (const w of [2000, 4096]) {
+    await pngSquare('4-logo-complet/logo-complet-relief-fond-sombre.svg', `4-logo-complet/png/logo-complet-sur-fond-indigo-${w}.png`, w, C.indigo, Math.round(w * .21));
+    await pngSquare('4-logo-complet/logo-complet-relief-fond-clair.svg', `4-logo-complet/png/logo-complet-sur-fond-clair-${w}.png`, w, C.brume, Math.round(w * .21));
+  }
   log('Images terminées.');
 }
 
@@ -127,47 +131,55 @@ function gradientBg(x, w, h) {
   r.addColorStop(0, 'rgba(240,180,76,.13)'); r.addColorStop(1, 'rgba(240,180,76,0)');
   x.fillStyle = r; x.fillRect(0, 0, w, h);
 }
-function text(x, str, cx, y, size, color, font = 'Georgia, serif') {
-  x.font = `${size}px ${font}`; x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+function text(x, str, cx, y, size, color, font = 'Sora', weight = 500) {
+  x.font = `${weight} ${size}px ${font}`; x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
   x.fillText(str, cx, y);
 }
 const TAG = 'Parle à un inconnu. Personne ne saura que c\'est toi.';
 const PROMISE = 'On ne juge pas. On ne demande pas qui tu es.';
+const LOGO = '4-logo-complet/logo-complet-relief-fond-sombre.svg';
+/** Chaque image en taille exacte du réseau, puis en double dans hd/. Les mesures restent celles de la taille simple. */
+async function social(name, w, h, paint) {
+  for (const k of [1, 2]) {
+    const [c, x] = canvas(w * k, h * k);
+    gradientBg(x, w * k, h * k);
+    await paint({
+      logo: (rel, b) => draw(x, rel, { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k }),
+      text: (str, cx, y, size, ...more) => text(x, str, cx * k, y * k, size * k, ...more),
+    });
+    await save(k === 1 ? `5-reseaux-sociaux/${name}-${w === h ? w : `${w}x${h}`}.png` : `5-reseaux-sociaux/hd/${name}-${w === h ? w * 2 : `${w * 2}x${h * 2}`}.png`, c);
+  }
+}
 async function exportSocial() {
-  { // Photo de profil (les réseaux la coupent en rond : le symbole reste dans le cercle)
-    const [c, x] = canvas(1080, 1080); gradientBg(x, 1080, 1080);
-    await draw(x, '1-symbole/symbole-couleur-fond-sombre.svg', { x: 270, y: 280, w: 540, h: 520 });
-    await save('5-reseaux-sociaux/photo-de-profil-1080.png', c);
+  await Promise.all([document.fonts.load('500 40px Sora'), document.fonts.load('500 40px Manrope')]);
+  // Photo de profil : les réseaux la coupent en rond, le symbole reste dans le cercle
+  await social('photo-de-profil', 1080, 1080, (p) => p.logo('1-symbole/symbole-relief-fond-sombre.svg', { x: 235, y: 240, w: 610, h: 594 }));
+  await social('apercu-de-lien', 1200, 630, async (p) => {
+    await p.logo(LOGO, { x: 380, y: 92, w: 440, h: 340 });
+    p.text(TAG, 600, 520, 33, C.creme);
+  });
+  for (const [name, w, h, nameW, tagSize] of [['banniere-x', 1500, 500, 560, 32], ['couverture-facebook', 1640, 624, 600, 34], ['banniere-linkedin', 1584, 396, 460, 27]]) {
+    await social(name, w, h, async (p) => {
+      const nameH = nameW * 1456 / 6061;
+      const top = (h - nameH - tagSize * 2.4) / 2;
+      await p.logo('3-nom/disso-couleur-fond-sombre.svg', { x: (w - nameW) / 2, y: top, w: nameW, h: nameH });
+      p.text(TAG, w / 2, top + nameH + tagSize * 2.2, tagSize, C.creme);
+    });
   }
-  { // Aperçu de lien (WhatsApp, Facebook, X, LinkedIn)
-    const [c, x] = canvas(1200, 630); gradientBg(x, 1200, 630);
-    await draw(x, '4-logo-complet/logo-complet-couleur-fond-sombre.svg', { x: 400, y: 120, w: 400, h: 300 });
-    text(x, TAG, 600, 500, 34, C.creme);
-    await save('5-reseaux-sociaux/apercu-de-lien-1200x630.png', c);
-  }
-  for (const [name, w, h, nameW, tagSize] of [['banniere-x-1500x500', 1500, 500, 560, 34], ['couverture-facebook-1640x624', 1640, 624, 600, 36], ['banniere-linkedin-1584x396', 1584, 396, 460, 28]]) {
-    const [c, x] = canvas(w, h); gradientBg(x, w, h);
-    const nameH = nameW * 1456 / 6061;
-    const top = (h - nameH - tagSize * 2.4) / 2;
-    await draw(x, '3-nom/disso-couleur-fond-sombre.svg', { x: (w - nameW) / 2, y: top, w: nameW, h: nameH });
-    text(x, TAG, w / 2, top + nameH + tagSize * 2.1, tagSize, C.creme);
-    await save(`5-reseaux-sociaux/${name}.png`, c);
-  }
-  { // Story (Instagram, WhatsApp, TikTok)
-    const [c, x] = canvas(1080, 1920); gradientBg(x, 1080, 1920);
-    await draw(x, '4-logo-complet/logo-complet-couleur-fond-sombre.svg', { x: 240, y: 560, w: 600, h: 520 });
-    text(x, 'Parle à un inconnu.', 540, 1250, 54, C.creme);
-    text(x, 'Personne ne saura que c\'est toi.', 540, 1325, 54, C.creme);
-    text(x, PROMISE, 540, 1640, 40, C.gris, 'system-ui, sans-serif');
-    await save('5-reseaux-sociaux/story-1080x1920.png', c);
-  }
+  await social('story', 1080, 1920, async (p) => {
+    await p.logo(LOGO, { x: 210, y: 500, w: 660, h: 580 });
+    p.text('Parle à un inconnu.', 540, 1262, 54, C.creme, 'Sora', 600);
+    p.text('Personne ne saura que c\'est toi.', 540, 1342, 54, C.creme, 'Sora', 600);
+    p.text(PROMISE, 540, 1640, 40, C.gris, 'Manrope');
+  });
   log('Réseaux sociaux terminés.');
 }
 
 /* ---------- Animation image par image ---------- */
-async function exportFrames(rel, folder, fps = 30, seconds = 5.4, size = 1080) {
+/** `part` sur `parts` : pour répartir le travail entre plusieurs onglets. */
+async function exportFrames(rel, folder, part = 0, parts = 1, fps = 30, seconds = 5.4, size = 2160) {
   const t = await getSvg(rel);
-  for (let i = 0; i < Math.round(fps * seconds); i++) {
+  for (let i = part; i < Math.round(fps * seconds); i += parts) {
     const tt = (i / fps).toFixed(4);
     const img = await toImage(t, size, size, `:root { --t: ${tt}s; } * { animation-play-state: paused !important; }`);
     const [c, x] = canvas(size, size);

@@ -35,43 +35,59 @@ const VARIANTS = {
   blanc: { speak: C.blanc, listen: C.blanc, text: C.blanc },
   indigo: { speak: C.indigo, listen: C.indigo, text: C.indigo },
   noir: { speak: C.noir, listen: C.noir, text: C.noir },
+  // En relief : une lumière douce sur les personnages (icône, réseaux sociaux, écrans)
+  'relief-fond-sombre': { speak: C.safran, listen: C.bleu, text: C.creme, relief: ['#FFD486', '#F3B64E', '#E39A2B', '#B4BFFB', '#8E9BE6', '#6E7ED8'] },
+  'relief-fond-clair': { speak: C.safran, listen: C.bleuClair, text: C.encre, relief: ['#FBC769', '#F0AE40', '#DD9224', '#8F9DEB', '#6F7DD3', '#5463BD'] },
 };
+const FLAT = Object.entries(VARIANTS).filter(([, v]) => !v.relief);
 
 /* ---------- Le symbole (coordonnées du carré de 512) ---------- */
-const SYM_BOX = { x: 114, y: 118, w: 276, h: 266 }; // contour exact du dessin
-const SPEAKER_HEAD = '<circle cx="196" cy="238" r="47"/>';
-const SPEAKER_BODY = '<path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>';
-const LISTENER_HEAD = '<circle cx="318" cy="252" r="42"/>';
-const LISTENER_BODY = '<path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z"/>';
+const SYM_BOX = { x: 102, y: 102, w: 298, h: 290 }; // contour exact du dessin
+const CENTER = [251, 247];
+const GAP = 9; // le même espace partout : tête et épaules, une personne et l'autre
+const HEAD_1 = [190, 234, 50]; // celui qui parle
+const HEAD_2 = [324, 252, 44]; // celui qui écoute
+const circle = ([x, y, r], grow = 0, more = '') => `<circle cx="${x}" cy="${y}" r="${r + grow}"${more}/>`;
+/** Des épaules : un demi-cercle, les coins du bas adoucis (q). */
+const dome = (cx, r, top, q, bottom = 392) =>
+  `<path d="M ${cx - r} ${bottom - q} V ${top + r} a ${r} ${r} 0 0 1 ${2 * r} 0 V ${bottom - q} a ${q} ${q} 0 0 1 ${-q} ${q} H ${cx - r + q} a ${q} ${q} 0 0 1 ${-q} ${-q} z"/>`;
+const SPEAKER_HEAD = circle(HEAD_1);
+const SPEAKER_BODY = dome(190, 88, 281, 16);
+const SPEAKER_CUT = dome(190, 88, 281, 0, 460); // sans arrondi en bas : la découpe reste droite
+const LISTENER_HEAD = circle(HEAD_2);
+const LISTENER_BODY = dome(324, 76, 293, 16);
 const BUBBLE =
-  '<path d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z"/>';
-const DOTS = [238, 264, 290];
+  '<path d="M 252 102 h 56 a 33 33 0 0 1 33 33 v 2 a 33 33 0 0 1 -33 33 h -32 l -30.5 24.6 c -3.6 2.9 -8.7 0 -8.2 -4.5 l 2.5 -20.6 A 33 33 0 0 1 219 137 v -2 a 33 33 0 0 1 33 -33 z"/>';
+const DOTS = [252, 280, 308];
 
 /**
  * Le symbole avec ses découpes : un fin espace entre la tête et les épaules,
  * entre les deux personnes, et les trois points évidés dans la bulle.
  * `anim` ajoute les classes utilisées par l'animation.
  */
-function symbol(v, id, anim = false) {
+function symbol(v, id, anim = false, dots = true) {
   const a = (cls) => (anim ? ` class="${cls}"` : '');
+  const mask = (n, holes) => `<mask id="${id}-${n}" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${holes}</mask>`;
+  const shade = (n, [x1, y1, x2, y2], [c1, c2, c3]) =>
+    `<linearGradient id="${id}-${n}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${c1}"/><stop offset=".5" stop-color="${c2}"/><stop offset="1" stop-color="${c3}"/></linearGradient>`;
+  const speak = v.relief ? `url(#${id}-safran)` : v.speak;
+  const listen = v.relief ? `url(#${id}-bleu)` : v.listen;
   return `<defs>
-    <mask id="${id}-ecoute" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="#fff"/>
-      <g${a('a-parle')} fill="#000" stroke="#000" stroke-width="12">${SPEAKER_HEAD}${SPEAKER_BODY}</g>
-    </mask>
-    <mask id="${id}-parle" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="#fff"/>
-      <circle cx="196" cy="238" r="53" fill="#000"/>
-      <circle cx="196" cy="238" r="47" fill="#fff"/>
-      <g fill="#000">${DOTS.map((x, i) => `<circle${a(`a-point a-point${i + 1}`)} cx="${x}" cy="148" r="7.5"/>`).join('')}</g>
-    </mask>
+    ${mask('ecoute', `<g${a('a-parle')} fill="#000" stroke="#000" stroke-width="${GAP * 2}">${SPEAKER_HEAD}${SPEAKER_CUT}</g>`)}
+    ${mask('cou1', circle(HEAD_1, GAP, ' fill="#000"'))}
+    ${mask('cou2', circle(HEAD_2, GAP, ' fill="#000"'))}
+    ${mask('points', dots ? `<g fill="#000">${DOTS.map((x, i) => `<circle${a(`a-point a-point${i + 1}`)} cx="${x}" cy="136" r="8.5"/>`).join('')}</g>` : '')}
+    ${v.relief ? shade('safran', [150, 100, 260, 400], v.relief.slice(0, 3)) + shade('bleu', [300, 200, 380, 400], v.relief.slice(3)) : ''}
   </defs>
-  <g mask="url(#${id}-ecoute)"><g${a('a-ecoute')} fill="${v.listen}">${LISTENER_HEAD}${LISTENER_BODY}</g></g>
-  <g${a('a-parle')}><g mask="url(#${id}-parle)" fill="${v.speak}">
-    ${SPEAKER_HEAD}${SPEAKER_BODY}
-    <g${a('a-bulle')}>${BUBBLE}</g>
-  </g></g>`;
+  <g mask="url(#${id}-ecoute)"><g${a('a-ecoute')} fill="${listen}">${LISTENER_HEAD}<g mask="url(#${id}-cou2)">${LISTENER_BODY}</g></g></g>
+  <g${a('a-parle')} fill="${speak}">
+    ${SPEAKER_HEAD}<g mask="url(#${id}-cou1)">${SPEAKER_BODY}</g>
+    <g${a('a-bulle')} mask="url(#${id}-points)">${BUBBLE}</g>
+  </g>`;
 }
+/** Le symbole centré dans le carré de 512, à l'échelle voulue. */
+const centered = (v, id, scale, dots = true) =>
+  `<g transform="translate(256 256) scale(${scale}) translate(${-CENTER[0]} ${-CENTER[1]})">${symbol(v, id, false, dots)}</g>`;
 
 /* ---------- Le nom (unités de la police : 2000 par cadratin) ---------- */
 const ADV = Object.fromEntries(Object.entries(G.glyphs).map(([k, g]) => [k, g.adv]));
@@ -118,16 +134,22 @@ for (const [k, v] of Object.entries(VARIANTS)) {
   files.push(write(`1-symbole/symbole-${k}.svg`, svg(`${SYM_BOX.x} ${SYM_BOX.y} ${SYM_BOX.w} ${SYM_BOX.h}`, symbol(v, 's'))));
 }
 
-// 2. L'icône de l'app : le symbole sur un carré arrondi indigo
-const tile = (rx) => `<defs><linearGradient id="fond" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.indigoHaut}"/><stop offset="1" stop-color="${C.indigo}"/></linearGradient></defs>
+// 2. L'icône de l'app : le symbole en relief sur un carré indigo, éclairé par le haut
+const RELIEF = VARIANTS['relief-fond-sombre'];
+const tile = (rx) => `<defs><radialGradient id="fond" cx=".5" cy=".28" r=".95"><stop offset="0" stop-color="#323C82"/><stop offset=".45" stop-color="#1E2554"/><stop offset="1" stop-color="#0E1230"/></radialGradient></defs>
   <rect width="512" height="512" rx="${rx}" fill="url(#fond)"/>`;
-files.push(write('2-icone-app/icone.svg', svg('0 0 512 512', `${tile(114)}\n  ${symbol(VARIANTS['couleur-fond-sombre'], 'i')}`)));
-files.push(write('2-icone-app/icone-carree.svg', svg('0 0 512 512', `${tile(0)}\n  ${symbol(VARIANTS['couleur-fond-sombre'], 'i')}`)));
-// Android adaptative : le dessin doit tenir dans le cercle central (66 %)
-files.push(write('2-icone-app/icone-android-avant-plan.svg', svg('0 0 512 512', `<g transform="translate(256 251) scale(.74) translate(-252 -251)">${symbol(VARIANTS['couleur-fond-sombre'], 'f')}</g>`)));
+const flatTile = `<rect width="512" height="512" rx="114" fill="${C.indigo}"/>`;
+files.push(write('2-icone-app/icone.svg', svg('0 0 512 512', `${tile(114)}\n  ${centered(RELIEF, 'i', 1.13)}`)));
+files.push(write('2-icone-app/icone-carree.svg', svg('0 0 512 512', `${tile(0)}\n  ${centered(RELIEF, 'i', 1.13)}`)));
+files.push(write('2-icone-app/icone-a-plat.svg', svg('0 0 512 512', `${flatTile}\n  ${centered(VARIANTS['couleur-fond-sombre'], 'i', 1.13)}`)));
+// Très petit (onglet du navigateur) : dessin plus grand, à plat, sans les trois points
+files.push(write('2-icone-app/icone-petite.svg', svg('0 0 512 512', `${flatTile}\n  ${centered(VARIANTS['couleur-fond-sombre'], 'p', 1.42, false)}`)));
+// Android adaptative : le dessin doit tenir dans le cercle central (66 %) ; « maskable » : dans 80 %
+files.push(write('2-icone-app/icone-android-avant-plan.svg', svg('0 0 512 512', centered(RELIEF, 'f', 0.8))));
+files.push(write('2-icone-app/icone-maskable.svg', svg('0 0 512 512', `${tile(0)}\n  ${centered(RELIEF, 'm', 0.95)}`)));
 
 // 3. Le nom seul, fond transparent
-for (const [k, v] of Object.entries(VARIANTS)) {
+for (const [k, v] of FLAT) {
   files.push(write(`3-nom/disso-${k}.svg`, svg(`0 0 ${NAME_W} ${NAME_H}`, name(v))));
 }
 
@@ -182,9 +204,9 @@ function animated(v, withBg) {
   const bg = withBg ? `<rect width="1080" height="1080" fill="${withBg}"/>\n  ` : '';
   return svg('0 0 1080 1080', `<style>${css}\n  </style>\n  ${bg}<g transform="translate(${ox.toFixed(2)} ${oy.toFixed(2)}) scale(${s})">${lockup(v, 'a', true)}</g>`, 'Disso (animation)');
 }
-files.push(write('6-animation/logo-anime-fond-sombre.svg', animated(VARIANTS['couleur-fond-sombre'], C.indigo)));
-files.push(write('6-animation/logo-anime-transparent.svg', animated(VARIANTS['couleur-fond-sombre'], null)));
-files.push(write('6-animation/logo-anime-fond-clair.svg', animated(VARIANTS['couleur-fond-clair'], C.brume)));
+files.push(write('6-animation/logo-anime-fond-sombre.svg', animated(VARIANTS['relief-fond-sombre'], C.indigo)));
+files.push(write('6-animation/logo-anime-transparent.svg', animated(VARIANTS['relief-fond-sombre'], null)));
+files.push(write('6-animation/logo-anime-fond-clair.svg', animated(VARIANTS['relief-fond-clair'], C.brume)));
 
 console.log(files.length + ' fichiers SVG écrits :\n  ' + files.join('\n  '));
 console.log(`Logo complet : ${LK.w} × ${LK_H.toFixed(1)} ; nom : ${NAME_W} × ${NAME_H}`);

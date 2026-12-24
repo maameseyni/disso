@@ -30,24 +30,19 @@
     @media (prefers-reduced-motion: reduce) { * { animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; } }
   </style>
   <rect width="1080" height="1080" fill="#121733"/>
-  <g transform="translate(204.00 260.08) scale(1.2)"><g transform="translate(28 -118)"><defs>
-    <mask id="a-ecoute" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="#fff"/>
-      <g class="a-parle" fill="#000" stroke="#000" stroke-width="12"><circle cx="196" cy="238" r="47"/><path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/></g>
-    </mask>
-    <mask id="a-parle" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="#fff"/>
-      <circle cx="196" cy="238" r="53" fill="#000"/>
-      <circle cx="196" cy="238" r="47" fill="#fff"/>
-      <g fill="#000"><circle class="a-point a-point1" cx="238" cy="148" r="7.5"/><circle class="a-point a-point2" cx="264" cy="148" r="7.5"/><circle class="a-point a-point3" cx="290" cy="148" r="7.5"/></g>
-    </mask>
+  <g transform="translate(204.00 245.68) scale(1.2)"><g transform="translate(29 -102)"><defs>
+    <mask id="a-ecoute" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><g class="a-parle" fill="#000" stroke="#000" stroke-width="18"><circle cx="190" cy="234" r="50"/><path d="M 102 460 V 369 a 88 88 0 0 1 176 0 V 460 a 0 0 0 0 1 0 0 H 102 a 0 0 0 0 1 0 0 z"/></g></mask>
+    <mask id="a-cou1" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><circle cx="190" cy="234" r="59" fill="#000"/></mask>
+    <mask id="a-cou2" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><circle cx="324" cy="252" r="53" fill="#000"/></mask>
+    <mask id="a-points" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><g fill="#000"><circle class="a-point a-point1" cx="252" cy="136" r="8.5"/><circle class="a-point a-point2" cx="280" cy="136" r="8.5"/><circle class="a-point a-point3" cx="308" cy="136" r="8.5"/></g></mask>
+    <linearGradient id="a-safran" gradientUnits="userSpaceOnUse" x1="150" y1="100" x2="260" y2="400"><stop offset="0" stop-color="#FFD486"/><stop offset=".5" stop-color="#F3B64E"/><stop offset="1" stop-color="#E39A2B"/></linearGradient><linearGradient id="a-bleu" gradientUnits="userSpaceOnUse" x1="300" y1="200" x2="380" y2="400"><stop offset="0" stop-color="#B4BFFB"/><stop offset=".5" stop-color="#8E9BE6"/><stop offset="1" stop-color="#6E7ED8"/></linearGradient>
   </defs>
-  <g mask="url(#a-ecoute)"><g class="a-ecoute" fill="#8E9BE6"><circle cx="318" cy="252" r="42"/><path d="M 246 384 v -16 a 72 72 0 0 1 144 0 v 16 z"/></g></g>
-  <g class="a-parle"><g mask="url(#a-parle)" fill="#F0B44C">
-    <circle cx="196" cy="238" r="47"/><path d="M 114 384 v -20 a 82 82 0 0 1 164 0 v 20 z"/>
-    <g class="a-bulle"><path d="M 232 118 h 64 a 28 28 0 0 1 28 28 v 4 a 28 28 0 0 1 -28 28 h -36 l -26 22 l 2 -22 h -4 a 28 28 0 0 1 -28 -28 v -4 a 28 28 0 0 1 28 -28 z"/></g>
-  </g></g></g>
-  <g transform="translate(0 332) scale(0.092394)">
+  <g mask="url(#a-ecoute)"><g class="a-ecoute" fill="url(#a-bleu)"><circle cx="324" cy="252" r="44"/><g mask="url(#a-cou2)"><path d="M 248 376 V 369 a 76 76 0 0 1 152 0 V 376 a 16 16 0 0 1 -16 16 H 264 a 16 16 0 0 1 -16 -16 z"/></g></g></g>
+  <g class="a-parle" fill="url(#a-safran)">
+    <circle cx="190" cy="234" r="50"/><g mask="url(#a-cou1)"><path d="M 102 376 V 369 a 88 88 0 0 1 176 0 V 376 a 16 16 0 0 1 -16 16 H 118 a 16 16 0 0 1 -16 -16 z"/></g>
+    <g class="a-bulle" mask="url(#a-points)"><path d="M 252 102 h 56 a 33 33 0 0 1 33 33 v 2 a 33 33 0 0 1 -33 33 h -32 l -30.5 24.6 c -3.6 2.9 -8.7 0 -8.2 -4.5 l 2.5 -20.6 A 33 33 0 0 1 219 137 v -2 a 33 33 0 0 1 33 -33 z"/></g>
+  </g></g>
+  <g transform="translate(0 356) scale(0.092394)">
     <g transform="translate(-62 0)"><g class="a-lettre a-l1" fill="#F3ECDF"><path transform="matrix(1 0 0 -1 0 1428)" d="M62 8Q62 16 76 18L139 29Q161 33 170.5 40.0Q180 47 180 61V1338Q180 1352 170.0 1359.5Q160 1367 140 1371L73 1383Q62 1384 62 1393Q62 1397 65.0 1398.5Q68 1400 73 1400H642Q822 1400 973.0 1349.0Q1124 1298 1235.0 1197.0Q1346 1096 1407.0 947.0Q1468 798 1468 602Q1468 410 1376.5 275.5Q1285 141 1116.0 70.5Q947 0 714 0H73Q67 0 64.5 2.0Q62 4 62 8ZM714 24Q802 24 871.0 83.5Q940 143 980.0 278.5Q1020 414 1020 642Q1020 827 992.5 965.0Q965 1103 914.0 1194.0Q863 1285 794.0 1330.5Q725 1376 642 1376H608V62Q608 44 619.5 34.0Q631 24 652 24Z"/></g></g>
     <g transform="translate(1449 0)"><g class="a-lettre a-l2" fill="#F3ECDF"><path transform="matrix(1 0 0 -1 0 1428)" d="M608 58Q608 46 620.0 39.0Q632 32 654 28L710 18Q726 15 726 8Q726 5 723.0 2.5Q720 0 714 0H74Q68 0 65.0 2.5Q62 5 62 8Q62 15 78 18L134 28Q157 32 168.5 39.0Q180 46 180 58V1342Q180 1354 168.5 1361.0Q157 1368 134 1372L78 1382Q62 1385 62 1392Q62 1395 65.0 1397.5Q68 1400 74 1400H714Q720 1400 723.0 1397.5Q726 1395 726 1392Q726 1385 710 1382L654 1372Q632 1368 620.0 1361.0Q608 1354 608 1342Z"/></g></g>
     <g transform="translate(2237 0)"><g class="a-lettre a-l3 a-s1" fill="#F3ECDF"><path transform="matrix(1 0 0 -1 0 1428)" d="M612 -20Q529 -20 474.5 5.5Q420 31 389.0 56.5Q358 82 346 82Q336 82 313.5 65.5Q291 49 264.5 27.0Q238 5 214.5 -11.5Q191 -28 178 -28Q171 -28 161.5 -21.0Q152 -14 150 -4L84 492Q83 501 84.0 505.0Q85 509 88 510Q91 512 95.0 509.5Q99 507 102 502Q213 296 298.0 188.5Q383 81 450.5 42.5Q518 4 576 4Q671 4 727.5 52.5Q784 101 784 206Q784 276 758.0 330.0Q732 384 671.0 426.0Q610 468 506 502Q339 558 238.0 629.5Q137 701 91.5 790.0Q46 879 46 990Q46 1117 113.0 1214.0Q180 1311 300.0 1365.5Q420 1420 580 1420Q650 1420 698.0 1404.5Q746 1389 776.5 1373.5Q807 1358 824 1358Q843 1358 881.5 1375.5Q920 1393 957.5 1410.5Q995 1428 1012 1428Q1018 1428 1024.0 1423.5Q1030 1419 1032 1410L1144 936Q1146 927 1144.5 923.5Q1143 920 1140 918Q1137 917 1133.0 919.5Q1129 922 1126 926Q1004 1119 913.5 1220.5Q823 1322 750.0 1359.0Q677 1396 608 1396Q527 1396 475.5 1338.0Q424 1280 424 1184Q424 1112 448.0 1056.5Q472 1001 528.0 958.0Q584 915 680 882Q855 822 957.0 753.0Q1059 684 1102.5 600.0Q1146 516 1146 410Q1146 290 1082.5 192.5Q1019 95 899.5 37.5Q780 -20 612 -20Z"/></g></g>

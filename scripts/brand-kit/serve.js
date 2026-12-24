@@ -38,7 +38,7 @@ http
     }
     let p = decodeURIComponent(url.pathname);
     if (p === '/') p = '/render.html';
-    const f = p.startsWith('/chartes/') ? inside(CHARTES, p.slice(9)) : inside(__dirname, p.slice(1));
+    const f = p.startsWith('/chartes/') ? inside(CHARTES, p.slice(9)) : p.startsWith('/fonts/') ? inside(path.join(ROOT, 'public', 'fonts'), p.slice(7)) : inside(__dirname, p.slice(1));
     if (!f || !fs.existsSync(f)) { res.writeHead(404); return res.end('404'); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     fs.createReadStream(f).pipe(res);

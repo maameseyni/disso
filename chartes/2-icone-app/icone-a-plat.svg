@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Disso">
+  <title>Disso</title>
+  <rect width="512" height="512" rx="114" fill="#121733"/>
+  <g transform="translate(256 256) scale(1.13) translate(-251 -247)"><defs>
+    <mask id="i-ecoute" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="18"><circle cx="190" cy="234" r="50"/><path d="M 102 460 V 369 a 88 88 0 0 1 176 0 V 460 a 0 0 0 0 1 0 0 H 102 a 0 0 0 0 1 0 0 z"/></g></mask>
+    <mask id="i-cou1" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><circle cx="190" cy="234" r="59" fill="#000"/></mask>
+    <mask id="i-cou2" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><circle cx="324" cy="252" r="53" fill="#000"/></mask>
+    <mask id="i-points" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><g fill="#000"><circle cx="252" cy="136" r="8.5"/><circle cx="280" cy="136" r="8.5"/><circle cx="308" cy="136" r="8.5"/></g></mask>
+    
+  </defs>
+  <g mask="url(#i-ecoute)"><g fill="#8E9BE6"><circle cx="324" cy="252" r="44"/><g mask="url(#i-cou2)"><path d="M 248 376 V 369 a 76 76 0 0 1 152 0 V 376 a 16 16 0 0 1 -16 16 H 264 a 16 16 0 0 1 -16 -16 z"/></g></g></g>
+  <g fill="#F0B44C">
+    <circle cx="190" cy="234" r="50"/><g mask="url(#i-cou1)"><path d="M 102 376 V 369 a 88 88 0 0 1 176 0 V 376 a 16 16 0 0 1 -16 16 H 118 a 16 16 0 0 1 -16 -16 z"/></g>
+    <g mask="url(#i-points)"><path d="M 252 102 h 56 a 33 33 0 0 1 33 33 v 2 a 33 33 0 0 1 -33 33 h -32 l -30.5 24.6 c -3.6 2.9 -8.7 0 -8.2 -4.5 l 2.5 -20.6 A 33 33 0 0 1 219 137 v -2 a 33 33 0 0 1 33 -33 z"/></g>
+  </g></g>
+</svg>

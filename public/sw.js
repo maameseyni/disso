@@ -3,7 +3,7 @@
  * même avec un réseau faible. Les discussions ne passent JAMAIS par ce cache
  * (elles passent par la WebSocket, que le service worker ne voit pas).
  */
-const CACHE = 'disso-v179';
+const CACHE = 'disso-v180';
 const SHELL = [
   '/',
   '/index.html',
@@ -17,10 +17,9 @@ const SHELL = [
   '/pitch-worklet.js',
   '/theme.js',
   '/manifest.webmanifest',
-  '/icons/icon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png',
+  '/icons/icon.svg?v=2',
+  '/icons/icon-192.png?v=2',
+  '/icons/apple-touch-icon.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -69,8 +68,8 @@ self.addEventListener('push', (event) => {
       return self.registration.showNotification(title, {
         body,
         tag: data.tag === 'disso-chat' ? 'disso-chat-' + Date.now() : data.tag || 'disso',
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
+        icon: '/icons/icon-192.png?v=2',
+        badge: '/icons/badge-96.png?v=2',
         data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
       });
     })

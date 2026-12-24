@@ -1,3 +1,5 @@
 node_modules/
 data/
 .env
+# Images géantes du kit de marque : refaites par scripts/brand-kit
+chartes/**/*-4096.png
