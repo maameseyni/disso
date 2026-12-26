@@ -503,7 +503,7 @@
   let shownOnline = null;
   let countAnim = 0;
   function presenceText(n, chats) {
-    if (n <= 1) return 'Tu es la première personne ici';
+    if (n <= 1) return 'Personne d\'autre pour l\'instant. Attends un peu.';
     const who = `${n} personnes en ligne`;
     if (!chats) return who;
     return `${who}, ${chats === 1 ? '1 discussion' : chats + ' discussions'} en cours`;
