@@ -1502,11 +1502,14 @@
   const actionBtn = $('#btn-action');
 
   function autosize() {
+    const box = $('#messages');
+    const atEnd = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     input.style.height = '44px';
     const full = input.scrollHeight;
     input.style.height = `${Math.min(Math.max(full, 44), 140)}px`;
     // Pas de barre de défilement visible ; on ne défile que si le texte dépasse 140 px.
     input.style.overflowY = full > 140 ? 'auto' : 'hidden';
+    if (atEnd && S.screen === 'chat') scrollDown();
   }
 
   function updateAction() {
@@ -1555,6 +1558,50 @@
       sendText();
     }
   });
+
+  /* Le clavier réduit la zone visible. On y cale l'app pour que les messages
+     restent à l'écran, au-dessus de la barre d'écriture, comme dans WhatsApp. */
+  function followKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const app = $('#app');
+    const box = $('#messages');
+    let fromBottom = 0;
+    let hold = false;
+    let guardUntil = 0;
+    const remember = () => {
+      if (hold || !box) return;
+      const gap = box.scrollHeight - box.scrollTop - box.clientHeight;
+      // Pendant l'ouverture du clavier, un saut de défilement ne doit pas faire perdre le bas.
+      if (Date.now() < guardUntil && gap > fromBottom) return;
+      fromBottom = gap;
+    };
+    const place = () => {
+      const phone = matchMedia('(max-width: 639px), (max-height: 479px)').matches;
+      const covered = window.innerHeight - vv.height - vv.offsetTop;
+      const open = phone && (covered > 80 || vv.offsetTop > 30);
+      document.documentElement.classList.toggle('kb', open);
+      if (open) {
+        app.style.height = `${Math.round(vv.height)}px`;
+        app.style.transform = vv.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
+      } else {
+        app.style.height = '';
+        app.style.transform = '';
+      }
+      if (S.screen === 'chat' && fromBottom < 120) {
+        hold = true;
+        scrollDown();
+        fromBottom = 0;
+        hold = false;
+      }
+    };
+    box.addEventListener('scroll', remember, { passive: true });
+    input.addEventListener('focus', () => { remember(); guardUntil = Date.now() + 600; });
+    vv.addEventListener('resize', place);
+    vv.addEventListener('scroll', place);
+    remember();
+  }
+  followKeyboard();
   actionBtn.addEventListener('click', () => {
     if (actionBtn.dataset.mode === 'send') sendText();
     else startRecording();

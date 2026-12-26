@@ -103,7 +103,9 @@
 
 * { box-sizing: border-box; }
 html { font-synthesis: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* les polices variables ont leurs vrais gras */
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); }
+/* Clavier ouvert : la barre d'écriture colle au clavier, sans le creux de l'indicateur d'accueil */
+html.kb .dock { padding-bottom: 8px; }
 body { font-family: var(--sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 :root[data-theme="light"] body { font-weight: 500; } /* sur fond clair, le texte paraît plus fin : un cran plus épais */
 [hidden] { display: none !important; }
