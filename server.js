@@ -2005,7 +2005,7 @@ async function onMessage(ws, raw, isBinary) {
       const already = alreadySent(ws, cid);
       if (already) return send(ws, { t: 'msg', id: already.id, mine: true, text: already.text, re: already.re, cid });
       if (!allow(ws)) return send(ws, { t: 'slow', cid });
-      // Les derniers messages de la même personne (2 minutes) : un numéro coupé en morceaux reste bloqué.
+      // Les derniers messages restent en mémoire : un e-mail ou un lien est refusé, un numéro passe.
       const now = Date.now();
       c.recentTexts = (c.recentTexts || []).filter((r) => now - r.at < 2 * 60 * 1000).slice(-3);
       const check = checkWithHistory(text, c.recentTexts.map((r) => r.text));

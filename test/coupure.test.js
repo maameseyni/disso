@@ -67,12 +67,10 @@ describe('coupure de réseau', () => {
     speaker.ws.close(); listener.ws.close();
   });
 
-  test('« whatsapp » refusé plusieurs fois ne bloque pas la suite', async () => {
+  test('un message avec whatsapp passe, puis la suite aussi', async () => {
     const { speaker, listener } = await chat();
-    for (let i = 0; i < 6; i++) {
-      speaker.send({ t: 'msg', text: 'tu as whatsapp ?', cid: `bloque-00${i}` });
-      assert.equal((await speaker.next((m) => m.t === 'blocked')).cid, `bloque-00${i}`);
-    }
+    speaker.send({ t: 'msg', text: 'tu as whatsapp ?', cid: 'wa-0001' });
+    assert.equal((await listener.next((m) => m.t === 'msg')).text, 'tu as whatsapp ?');
     speaker.send({ t: 'msg', text: 'ok on parle ici', cid: 'envoi-0002' });
     assert.equal((await listener.next((m) => m.t === 'msg')).text, 'ok on parle ici');
     speaker.ws.close(); listener.ws.close();

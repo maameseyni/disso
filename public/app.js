@@ -1518,7 +1518,7 @@
   function sendText() {
     const text = input.value.trim();
     if (!text) return;
-    const check = Filter.checkText(text);
+    const check = Filter.checkMessage(text);
     if (!check.ok) {
       toast(`Message pas envoyé. ${Filter.reasons[check.reason]} Modifie-le pour l'envoyer.`);
       return;

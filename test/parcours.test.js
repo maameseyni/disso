@@ -72,9 +72,8 @@ test('une discussion : messages, coordonnées bloquées, fin et note', async () 
   assert.equal(got.mine, false);
 
   speaker.send({ t: 'msg', text: 'mon numéro : 77 123 45 67' });
-  const blocked = await speaker.next((m) => m.t === 'blocked');
-  assert.equal(blocked.reason, 'numero');
-  await assert.rejects(listener.next((m) => m.t === 'msg', 400), 'le numéro ne doit pas passer');
+  const num = await listener.next((m) => m.t === 'msg' && /77/.test(m.text));
+  assert.equal(num.text, 'mon numéro : 77 123 45 67');
 
   speaker.send({ t: 'end' });
   const end = await speaker.next((m) => m.t === 'ended');
@@ -86,13 +85,13 @@ test('une discussion : messages, coordonnées bloquées, fin et note', async () 
   listener.close();
 });
 
-test('un numéro envoyé en plusieurs messages est bloqué', async () => {
+test('un numéro envoyé en plusieurs messages passe', async () => {
   const { speaker, listener } = await pair(srv);
   speaker.send({ t: 'msg', text: '77 123' });
   await listener.next((m) => m.t === 'msg');
   speaker.send({ t: 'msg', text: '45 67' });
-  const b = await speaker.next((m) => m.t === 'blocked');
-  assert.equal(b.reason, 'numero');
+  const b = await listener.next((m) => m.t === 'msg' && m.text === '45 67');
+  assert.equal(b.text, '45 67');
   speaker.send({ t: 'end' });
   await listener.next((m) => m.t === 'ended');
   speaker.close();

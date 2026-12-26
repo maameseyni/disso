@@ -1,7 +1,7 @@
 /*
- * Filtre anti-coordonnées, partagé par le serveur (Node) et le navigateur.
- * Bloque : numéros de téléphone, emails, liens, @pseudos, réseaux sociaux,
- * et les phrases du type « donne-moi ton numéro ».
+ * Filtre partagé par le serveur (Node) et le navigateur.
+ * Dans les messages : emails et liens seulement.
+ * Pour un pseudo proposé : aussi les numéros, les @pseudos et les réseaux.
  * Le serveur applique toujours ce filtre : le contrôle côté navigateur
  * sert seulement à prévenir la personne avant l'envoi.
  */
@@ -76,16 +76,23 @@
     return String(text).normalize('NFKD').toLowerCase().replace(/[̀-ͯ\uFE0E\uFE0F\u20E3]/g, '');
   }
 
-  function checkText(text) {
+  function checkText(text, opts) {
     const t = normalize(text);
     if (EMAIL.test(t) || MAIL_PROVIDER.test(t)) return { ok: false, reason: 'email' };
     if (LINK.test(t) || LINK_WORDS.test(t)) return { ok: false, reason: 'lien' };
+    // Les messages peuvent contenir un numéro ou un réseau. Les pseudos, non.
+    if (opts && opts.messages) return { ok: true };
     if (PHONE.test(t) || longestDigitRun(t) >= 8) return { ok: false, reason: 'numero' };
     if (HANDLE.test(t)) return { ok: false, reason: 'pseudo' };
     const collapsed = t.replace(SPACED, (m) => m.replace(/[^a-z]/g, ''));
     if (SOCIAL.test(t) || SOCIAL.test(collapsed)) return { ok: false, reason: 'reseau' };
     if (CONTACT.test(t)) return { ok: false, reason: 'contact' };
     return { ok: true };
+  }
+
+  /** Contrôle d'un message : e-mail et lien, pas le numéro ni le réseau. */
+  function checkMessage(text) {
+    return checkText(text, { messages: true });
   }
 
   const reasons = {
@@ -98,17 +105,11 @@
   };
 
   /**
-   * Vérifie un message en tenant compte des précédents du même auteur :
-   * un numéro coupé en morceaux (« 77 123 » puis « 45 67 ») est bloqué au morceau qui le complète.
+   * Vérifie un message. Les messages précédents ne servent plus à reconstituer un numéro.
    */
-  function checkWithHistory(text, previous) {
-    const alone = checkText(text);
-    if (!alone.ok || !previous || !previous.length) return alone;
-    const joined = previous.join(' ') + ' ' + text;
-    const t = normalize(joined);
-    if (PHONE.test(t) || longestDigitRun(t) >= 8) return { ok: false, reason: 'numero' };
-    return alone;
+  function checkWithHistory(text) {
+    return checkMessage(text);
   }
 
-  return { checkText, checkWithHistory, reasons };
+  return { checkText, checkMessage, checkWithHistory, reasons };
 });

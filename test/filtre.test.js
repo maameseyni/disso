@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkText, checkWithHistory } = require('../public/filter');
+const { checkText, checkMessage, checkWithHistory } = require('../public/filter');
 
 const bloque = (t, reason) => {
   const r = checkText(t);
@@ -51,9 +51,12 @@ test('les phrases ordinaires passent', () => {
   ]) passe(t);
 });
 
-test('un numéro coupé en plusieurs messages', () => {
-  assert.equal(checkWithHistory('45 67', ['77 123']).reason, 'numero');
-  assert.equal(checkWithHistory('quatre cinq six sept', ['sept sept un deux trois']).reason, 'numero');
-  assert.equal(checkWithHistory('45 ans', ["j'ai 3 enfants"]).ok, true);
-  assert.equal(checkWithHistory('bonjour', []).ok, true);
+test('un message peut contenir un numéro ou un réseau', () => {
+  for (const t of ['77 123 45 67', '+221771234567', 'mon snap c moussa', '@moussa_221', 'donne moi ton numéro', 'tu as whatsapp ?']) {
+    assert.equal(checkMessage(t).ok, true, `devrait passer : « ${t} »`);
+  }
+  assert.equal(checkMessage('moussa@gmail.com').reason, 'email');
+  assert.equal(checkMessage('va sur www.exemple.sn').reason, 'lien');
+  assert.equal(checkWithHistory('45 67', ['77 123']).ok, true);
+  assert.equal(checkWithHistory('quatre cinq six sept', ['sept sept un deux trois']).ok, true);
 });
