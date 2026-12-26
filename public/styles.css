@@ -94,20 +94,17 @@
     0 40px 90px rgba(23, 27, 56, .26); }
 /* Les boutons sortent du cadre métal, du même titane : arête claire, côtés plus sombres */
 :root[data-theme="light"] .hw {
-  width: 3.5px;
   background: linear-gradient(90deg, #7f8494 0%, #b9bcc8 35%, #e7e9ee 60%, #a1a5b3 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(40, 44, 60, .35), 0 1px 1.5px rgba(23, 27, 56, .3);
 }
-:root[data-theme="light"] .hw-action, :root[data-theme="light"] .hw-vol-up, :root[data-theme="light"] .hw-vol-down { left: -9px; border-radius: 1.5px 0 0 1.5px; }
-:root[data-theme="light"] .hw-power { right: -9px; border-radius: 0 1.5px 1.5px 0; background: linear-gradient(270deg, #7f8494 0%, #b9bcc8 35%, #e7e9ee 60%, #a1a5b3 100%); }
+:root[data-theme="light"] .hw-power { background: linear-gradient(270deg, #7f8494 0%, #b9bcc8 35%, #e7e9ee 60%, #a1a5b3 100%); }
 
 * { box-sizing: border-box; }
 html { font-synthesis: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* les polices variables ont leurs vrais gras */
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); }
 /* Clavier ouvert : la barre d'écriture colle au clavier, sans le creux de l'indicateur d'accueil */
 html.kb .dock { padding-bottom: 8px; }
-body { font-family: var(--sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-:root[data-theme="light"] body { font-weight: 500; } /* sur fond clair, le texte paraît plus fin : un cran plus épais */
+body { font-family: var(--sans); font-weight: 400; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 button { font: inherit; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
