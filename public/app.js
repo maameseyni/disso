@@ -2307,7 +2307,7 @@
     $('#mycode').textContent = code || 'Pas encore de code';
     $('#btn-copy').hidden = !code;
     $('#mycode-lead').textContent = code
-      ? 'Il remplace le numéro et le mot de passe. Avec lui, tu retrouves ton compte sur un autre téléphone. Garde-le pour toi.'
+      ? 'Garde-le si tu veux revenir, sur ce téléphone ou un autre. Personne d\'autre ne doit le voir.'
       : "Ton code n'est pas enregistré sur ce téléphone. Crée-en un nouveau pour pouvoir retrouver ton compte : l'ancien ne marchera plus.";
     $('#mycode-hint').hidden = !fresh;
     $('#btn-rotate').textContent = code ? 'Changer de code' : 'Créer mon code';
@@ -2320,7 +2320,7 @@
   $('#btn-create').addEventListener('click', async () => {
     const btn = $('#btn-create');
     btn.disabled = true;
-    btn.textContent = 'Création…';
+    btn.textContent = 'Un instant…';
     try {
       saveAccount(await postJson('/api/account/create', {}));
       showMyCode(true);
@@ -2330,7 +2330,7 @@
       toast(netError(err));
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Créer mon compte';
+      btn.textContent = 'Commencer';
     }
   });
 
@@ -2709,6 +2709,7 @@
   /* ---------- Ajouter à l'écran d'accueil ---------- */
 
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /android/i.test(navigator.userAgent);
   const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   let installEvent = null;
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -2719,8 +2720,12 @@
   window.addEventListener('appinstalled', () => { installEvent = null; renderInstall(); });
   function renderInstall() {
     const later = Number(store.get('disso.installLater', '0'));
-    const mobile = isIos || /android/i.test(navigator.userAgent) || installEvent;
-    if (isIos) $('#install-why').textContent = 'Pour recevoir les notifications';
+    const mobile = isIos || isAndroid || installEvent;
+    $('#install-why').textContent = isIos
+      ? 'Pour recevoir les notifications'
+      : isAndroid
+        ? 'Pour l\'avoir avec tes applications'
+        : 'Notifications et ouverture rapide';
     $('#install-card').hidden = isStandalone() || !mobile || Date.now() < later;
   }
   async function installApp() {
@@ -2732,11 +2737,16 @@
       renderInstall();
       return;
     }
-    $('#install-lead').textContent = isIos
-      ? "Sur iPhone, il faut installer Disso pour recevoir les notifications."
-      : 'Installe Disso pour bien recevoir les notifications et l\'ouvrir plus vite.';
-    $('#install-ios').hidden = !isIos;
-    $('#install-android').hidden = isIos;
+    const who = isIos ? 'ios' : isAndroid ? 'android' : 'both';
+    $('#install-lead').textContent = who === 'ios'
+      ? 'Sur ton iPhone, ajoute Disso à l\'écran d\'accueil. C\'est comme ça que les notifications arrivent.'
+      : who === 'android'
+        ? 'Sur ton Android, installe Disso. Tu le retrouveras avec tes autres applications, et les notifications arriveront mieux.'
+        : 'Les étapes dépendent de ton téléphone.';
+    $('#install-ios').hidden = who === 'android';
+    $('#install-android').hidden = who === 'ios';
+    $('#install-ios-title').hidden = who !== 'both';
+    $('#install-android-title').hidden = who !== 'both';
     openSheet($('#install-sheet'));
   }
   $('#btn-install').addEventListener('click', installApp);

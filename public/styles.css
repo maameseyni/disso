@@ -1157,6 +1157,8 @@ h2 { font-size: 26px; }
 .info-sheet { text-align: left; }
 .info-sheet .sheet-head { padding-left: 0; padding-right: 0; }
 .sheet-note { font-size: 13.5px; line-height: 1.5; color: var(--muted); margin: 0 0 14px; }
+.install-os { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-soft); }
+.install-os[hidden] { display: none; }
 .steps { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 12px; }
 .steps[hidden] { display: none; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; font-size: 15px; line-height: 1.45; color: var(--text); }

@@ -111,8 +111,8 @@
       <div class="brand"><span class="wordmark"><span class="sr-only">Disso</span><span aria-hidden="true">DI<span class="s-a">S</span><span class="s-b">S</span>O</span></span><button class="theme-toggle" type="button" aria-label="Changer de thème"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button></div>
       <form class="phone-form" id="recover-form" novalidate>
         <div class="stack grow center-v">
-          <h1>Ton compte, sans numéro.</h1>
-          <p class="lead">Pas de numéro, pas de nom. Disso te donne un code secret : c'est la seule chose qui te relie à ton compte.</p>
+          <h1>Entre, c'est tout.</h1>
+          <p class="lead">Rien à remplir. Tu entres, tu parles. Disso te donne juste un code, si tu veux revenir plus tard.</p>
           <ul class="assure">
             <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 16 16 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Personne ne sait qui tu es, même nous</li>
             <li><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 9V7a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Aucun numéro demandé</li>
@@ -130,7 +130,7 @@
             <p class="field-msg" id="recover-msg" role="alert"></p>
           </div>
         </div>
-        <button class="btn block" id="btn-create" type="button">Créer mon compte</button>
+        <button class="btn block" id="btn-create" type="button">Commencer</button>
       </form>
     </section>
     <section class="screen phone-screen" data-screen="code" hidden>
@@ -453,15 +453,17 @@
         <span class="sheet-handle" aria-hidden="true"></span>
         <div class="sheet-head"><h2 id="install-title">Ajouter Disso</h2><button class="sheet-close" type="button" data-close aria-label="Fermer"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
         <p class="sheet-note install-lead" id="install-lead"></p>
-        <ol class="steps" id="install-ios">
+        <p class="install-os" id="install-ios-title" hidden>Si tu as un iPhone</p>
+        <ol class="steps" id="install-ios" hidden>
           <li><span>Dans Safari, touche le bouton Partager <svg class="inline-ico" viewBox="0 0 20 20" aria-label="Partager" role="img"><path d="M10 12.5V3M6.8 6.2 10 3l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 9H5.3A1.3 1.3 0 0 0 4 10.3v5.4A1.3 1.3 0 0 0 5.3 17h9.4a1.3 1.3 0 0 0 1.3-1.3v-5.4A1.3 1.3 0 0 0 14.7 9h-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> en bas de l'écran.</span></li>
           <li><span>Fais défiler et choisis «&nbsp;Sur l'écran d'accueil&nbsp;».</span></li>
           <li><span>Touche «&nbsp;Ajouter&nbsp;». Disso apparaît avec tes autres apps.</span></li>
         </ol>
+        <p class="install-os" id="install-android-title" hidden>Si tu as un Android</p>
         <ol class="steps" id="install-android" hidden>
-          <li><span>Touche le menu ⋮ en haut à droite du navigateur.</span></li>
+          <li><span>Dans Chrome, touche les trois points en haut à droite.</span></li>
           <li><span>Choisis «&nbsp;Installer l'application&nbsp;» ou «&nbsp;Ajouter à l'écran d'accueil&nbsp;».</span></li>
-          <li><span>Confirme. Disso apparaît avec tes autres apps.</span></li>
+          <li><span>Confirme. L'icône Disso se pose avec tes autres applications. Ouvre-le depuis cette icône.</span></li>
         </ol>
         <p class="sheet-note">Ouvre ensuite Disso depuis son icône et active les notifications dans le menu en haut de l'accueil. Garde ton code Disso : il peut t'être demandé à la première ouverture.</p>
         <button class="btn block" type="button" data-close>J'ai compris</button>
